@@ -1,20 +1,14 @@
 import {
-  Alert,
   Button,
-  DatePicker,
   Empty,
-  Form,
-  Input,
-  Select,
+  Popover,
   Space,
-  Table,
   Tag,
   Tooltip,
   Typography,
 } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
-import { Eye, RefreshCw, RotateCcw, Search } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { CircleHelp } from 'lucide-react';
+import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import {
   OPERATIONS_ORDER_PAGE_SIZES,
@@ -22,39 +16,40 @@ import {
   type OperationsOrderListItemDto,
   type OrderStatus,
 } from '@sanchuang-dev/benefit-contracts';
-import { ApiError } from '../shared/lib/api-client';
+import { ApiError } from '../shared/api';
 import { formatDateTime } from '../shared/lib/format-date-time';
-import { beijingDayRange, type CalendarDay } from '../features/fulfillment/date-range';
+import { fulfillmentModeLabel } from '../shared/lib/fulfillment-mode';
+import { beijingIsoDate, beijingRangeBounds } from '../features/fulfillment/date-range';
 import { ORDER_STATUS_COLORS, ORDER_STATUS_LABELS } from '../features/fulfillment/labels';
 import { OrderDetailDrawer } from '../features/fulfillment/OrderDetailDrawer';
 import { useOrdersQuery } from '../features/fulfillment/use-orders';
+import { parseKeyword, parsePage, parsePageSize, setOptionalParam } from '../shared/lib/url-state';
+import { PageHeader } from '../components/PageHeader';
+import {
+  DataPanel,
+  type DateRangeValue,
+  type PanelColumn,
+  type PanelFilter,
+  type PanelQuery,
+} from '../shared/components/DataPanel';
 import './FulfillmentPage.css';
 
-const { Title, Paragraph, Text } = Typography;
+const { Text } = Typography;
 
 type StatusFilter = OrderStatus | 'all';
-
-interface FilterFormValues {
-  businessSource?: string;
-  businessOrderNo?: string;
-  status: StatusFilter;
-  createdRange?: [CalendarDay | null, CalendarDay | null] | null;
-}
 
 interface AppliedFilters {
   businessSource: string;
   businessOrderNo: string;
   status: StatusFilter;
-  createdFrom: number | null;
-  createdTo: number | null;
+  createdRange: DateRangeValue;
 }
 
 const EMPTY_FILTERS: AppliedFilters = {
   businessSource: '',
   businessOrderNo: '',
   status: 'all',
-  createdFrom: null,
-  createdTo: null,
+  createdRange: {},
 };
 
 /**
@@ -68,6 +63,27 @@ function readStatusParam(raw: string | null): StatusFilter {
     : 'all';
 }
 
+function readEpochParam(raw: string | null): number | null {
+  if (raw === null) return null;
+  const value = Number(raw);
+  return Number.isSafeInteger(value) && value >= 0 ? value : null;
+}
+
+/** URL epoch bounds are converted back to the Beijing calendar days the filter edits. */
+function filtersFromSearch(searchParams: URLSearchParams): AppliedFilters {
+  const from = readEpochParam(searchParams.get('from'));
+  const to = readEpochParam(searchParams.get('to'));
+  return {
+    businessSource: parseKeyword(searchParams.get('businessSource')),
+    businessOrderNo: parseKeyword(searchParams.get('businessOrderNo')),
+    status: readStatusParam(searchParams.get('status')),
+    createdRange: {
+      ...(from === null ? {} : { start: beijingIsoDate(from) }),
+      ...(to === null ? {} : { end: beijingIsoDate(to) }),
+    },
+  };
+}
+
 function statusTag(status: OrderStatus) {
   const tag = <Tag color={ORDER_STATUS_COLORS[status]}>{ORDER_STATUS_LABELS[status]}</Tag>;
   if (status === 'pending') {
@@ -77,6 +93,51 @@ function statusTag(status: OrderStatus) {
     return <Tooltip title="上游结果尚未核实，不能判定为成功或失败">{tag}</Tooltip>;
   }
   return tag;
+}
+
+function statusGuidance(status: StatusFilter): { title: string; description: string } {
+  switch (status) {
+    case 'unknown':
+      return {
+        title: '结果未知：只查原单，不重复发放',
+        description: '打开订单详情核实同一供应商请求号；禁止换单号或重新派发。',
+      };
+    case 'pending':
+      return {
+        title: '待处理：确认是否已发起履约',
+        description: '本地待处理不代表供应商已受理。先核对冻结映射和履约记录。',
+      };
+    case 'processing':
+      return {
+        title: '处理中：继续核实，不重复提交',
+        description: '等待供应商终态或使用原幂等请求号查原单。',
+      };
+    case 'partially_completed':
+      return {
+        title: '部分完成：核对成功项后再决定补发',
+        description: '确认部分失败证据，并沿用原 requestId 完成受控补发。',
+      };
+    case 'failed':
+      return {
+        title: '失败：核对拒绝原因，不自动重发',
+        description: '明确拒绝需人工核实；历史订单仍保留在平台。',
+      };
+    case 'awaiting_claim':
+      return {
+        title: '待用户领取：不要重复下单',
+        description: '供应商订单已受理或券已签发时，以原请求号恢复领取信息，不代表已领取到账。',
+      };
+    case 'completed':
+      return {
+        title: '已完成：核对履约事实',
+        description: '已完成必须以平台冻结映射和供应商核实记录为依据。',
+      };
+    default:
+      return {
+        title: '订单记录说明',
+        description: '列表用于查询与核实；真实下单、补发、派发属于高风险履约动作，只在订单详情的管理员受控区开放。',
+      };
+  }
 }
 
 function listErrorCopy(error: Error): { type: 'error' | 'warning'; title: string; description: string } {
@@ -113,26 +174,42 @@ function listErrorCopy(error: Error): { type: 'error' | 'warning'; title: string
 export function FulfillmentPage() {
   // The overview page deep-links into one status bucket. The URL is only an
   // entry hint: applying the form still owns the applied filters afterwards.
-  const [searchParams] = useSearchParams();
-  const statusParam = searchParams.get('status');
-  const initialStatus = readStatusParam(statusParam);
-  const [filterForm] = Form.useForm<FilterFormValues>();
-  const [filters, setFilters] = useState<AppliedFilters>(() => ({
-    ...EMPTY_FILTERS,
-    status: initialStatus,
-  }));
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [filters, setFilters] = useState<AppliedFilters>(() =>
+    filtersFromSearch(searchParams),
+  );
+  const [page, setPage] = useState(() => parsePage(searchParams.get('page')));
+  const [pageSize, setPageSize] = useState(() => parsePageSize(searchParams.get('pageSize')));
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
 
+  const writeListState = (
+    nextFilters: AppliedFilters,
+    nextPage: number,
+    nextPageSize: number,
+  ) => {
+    const { start, end } = beijingRangeBounds(nextFilters.createdRange);
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous);
+      setOptionalParam(next, 'businessSource', nextFilters.businessSource || null);
+      setOptionalParam(next, 'businessOrderNo', nextFilters.businessOrderNo || null);
+      setOptionalParam(next, 'status', nextFilters.status === 'all' ? null : nextFilters.status);
+      setOptionalParam(next, 'from', start === null ? null : String(start));
+      setOptionalParam(next, 'to', end === null ? null : String(end));
+      setOptionalParam(next, 'page', nextPage > 1 ? String(nextPage) : null);
+      setOptionalParam(next, 'pageSize', nextPageSize !== 20 ? String(nextPageSize) : null);
+      return next;
+    }, { replace: true });
+  };
+
+  const createdBounds = beijingRangeBounds(filters.createdRange);
   const listQuery = useOrdersQuery({
     page,
     pageSize,
     businessSource: filters.businessSource || undefined,
     businessOrderNo: filters.businessOrderNo || undefined,
     status: filters.status === 'all' ? undefined : filters.status,
-    createdFrom: filters.createdFrom ?? undefined,
-    createdTo: filters.createdTo ?? undefined,
+    createdFrom: createdBounds.start ?? undefined,
+    createdTo: createdBounds.end ?? undefined,
   });
 
   const orders = listQuery.data?.orders ?? [];
@@ -141,43 +218,30 @@ export function FulfillmentPage() {
     filters.businessSource !== '' ||
     filters.businessOrderNo !== '' ||
     filters.status !== 'all' ||
-    filters.createdFrom !== null ||
-    filters.createdTo !== null;
+    Boolean(filters.createdRange.start) ||
+    Boolean(filters.createdRange.end);
 
-  // Keep the visible filter form in sync when the cockpit link changes the
-  // status while this page is already mounted under a work tab.
-  useEffect(() => {
-    const nextStatus = readStatusParam(statusParam);
-    setFilters((current) =>
-      current.status === nextStatus ? current : { ...current, status: nextStatus },
-    );
-    filterForm.setFieldValue('status', nextStatus);
-    setPage(1);
-  }, [filterForm, statusParam]);
-
-  const applyFilters = (values: FilterFormValues) => {
-    const [startDay, endDay] = values.createdRange ?? [];
-    setFilters({
-      businessSource: values.businessSource?.trim().toLowerCase() ?? '',
-      businessOrderNo: values.businessOrderNo?.trim() ?? '',
-      status: values.status ?? 'all',
-      createdFrom: startDay ? beijingDayRange(startDay).start : null,
-      createdTo: endDay ? beijingDayRange(endDay).end : null,
-    });
-    setPage(1);
+  const applyPanelQuery = (next: PanelQuery<AppliedFilters, never>) => {
+    const nextFilters: AppliedFilters = {
+      businessSource: next.filters.businessSource?.trim().toLowerCase() ?? '',
+      businessOrderNo: next.filters.businessOrderNo?.trim() ?? '',
+      status: next.filters.status ?? 'all',
+      createdRange: next.filters.createdRange ?? {},
+    };
+    setFilters(nextFilters);
+    setPage(next.page);
+    const nextPageSize = parsePageSize(String(next.pageSize));
+    setPageSize(nextPageSize);
+    writeListState(nextFilters, next.page, nextPageSize);
   };
 
   const resetFilters = () => {
-    filterForm.resetFields();
     setFilters(EMPTY_FILTERS);
     setPage(1);
+    writeListState(EMPTY_FILTERS, 1, pageSize);
   };
 
-  const refresh = () => {
-    void listQuery.refetch();
-  };
-
-  const columns: ColumnsType<OperationsOrderListItemDto> = [
+  const columns: PanelColumn<OperationsOrderListItemDto, never>[] = [
     {
       title: '创建时间',
       dataIndex: 'createdAt',
@@ -228,7 +292,7 @@ export function FulfillmentPage() {
     {
       title: (
         <Tooltip title="订单创建时冻结的履约模式；历史订单无冻结映射时供应商归属未知">
-          <span>履约模式</span>
+          <span>履约方式</span>
         </Tooltip>
       ),
       dataIndex: 'fulfillmentMode',
@@ -236,7 +300,7 @@ export function FulfillmentPage() {
       width: 138,
       render: (mode: OperationsOrderListItemDto['fulfillmentMode'], order) => (
         <Space size={6} wrap={false}>
-          <Tag>{mode}</Tag>
+          <Tag>{mode ? fulfillmentModeLabel(mode) : '未设置'}</Tag>
           {order.mappingVersionId === null ? (
             <Text type="secondary">无冻结映射</Text>
           ) : null}
@@ -250,21 +314,40 @@ export function FulfillmentPage() {
       width: 64,
       render: (version: number) => <Text type="secondary">{`v${version}`}</Text>,
     },
+  ];
+
+  const filterFields: PanelFilter<AppliedFilters>[] = [
     {
-      title: '操作',
-      key: 'actions',
-      width: 88,
-      fixed: 'right',
-      render: (_, order) => (
-        <Button
-          type="link"
-          size="small"
-          icon={<Eye size={14} />}
-          onClick={() => setSelectedOrderId(order.id)}
-        >
-          查看
-        </Button>
-      ),
+      key: 'businessSource',
+      kind: 'text',
+      label: '业务来源',
+      placeholder: '精确来源，如 local-life',
+      width: 190,
+    },
+    {
+      key: 'businessOrderNo',
+      kind: 'text',
+      label: '业务订单号',
+      placeholder: '精确单号',
+      width: 200,
+    },
+    {
+      key: 'status',
+      kind: 'status',
+      label: '平台状态',
+      width: 168,
+      options: [
+        { value: 'all', label: '全部状态' },
+        ...ORDER_STATUSES.map((status) => ({
+          value: status,
+          label: ORDER_STATUS_LABELS[status],
+        })),
+      ],
+    },
+    {
+      key: 'createdRange',
+      kind: 'dateRange',
+      label: '创建时间（北京时间）',
     },
   ];
 
@@ -280,121 +363,70 @@ export function FulfillmentPage() {
   );
 
   const errorCopy = listQuery.isError ? listErrorCopy(listQuery.error) : null;
+  const guidance = statusGuidance(filters.status);
 
   return (
     <div className="page">
-      <header className="page-header fulfillment-header">
-        <div>
-          <Title level={2}>业务订单</Title>
-          <Paragraph type="secondary">
-            查看平台订单、冻结履约来源和状态记录。
-          </Paragraph>
-        </div>
-        <Tag color="blue">只读</Tag>
-      </header>
+      <PageHeader
+        className="fulfillment-header"
+        title="订单与履约"
+        description="先查看订单与核实状态，再由管理员在受控流程执行真实履约写操作。"
+        extra={
+          <>
+            <Popover
+              placement="bottomLeft"
+              trigger="hover"
+              overlayClassName="fulfillment-guidance-popover"
+              content={
+                <Space orientation="vertical" size={4}>
+                  <Text strong>{guidance.title}</Text>
+                  <Text>{guidance.description}</Text>
+                </Space>
+              }
+            >
+              <Button
+                type="text"
+                shape="circle"
+                size="small"
+                icon={<CircleHelp size={16} />}
+                aria-label="订单记录说明"
+              />
+            </Popover>
+            <Tag color="orange">查看与履约分离</Tag>
+          </>
+        }
+      />
 
       <Space orientation="vertical" size={12} className="page-stack">
-        <Alert
-          type="info"
-          showIcon
-          title="订单记录说明"
-          description="「待处理」表示订单已记录，供应商是否受理、扣额和到账以对应的履约记录为准。"
+        <DataPanel<OperationsOrderListItemDto, AppliedFilters, never>
+          id="fulfillment-orders"
+          label="平台订单列表"
+          rowKey={(order) => order.id}
+          query={{ filters, page, pageSize }}
+          onQueryChange={applyPanelQuery}
+          initialFilters={EMPTY_FILTERS}
+          data={{
+            rows: orders,
+            total,
+            loading: listQuery.isPending || listQuery.isFetching,
+            error: errorCopy ? new Error(errorCopy.description) : undefined,
+          }}
+          errorTitle={errorCopy?.title}
+          filters={filterFields}
+          columns={columns}
+          inlineFilterLimit={4}
+          onRefresh={() => void listQuery.refetch()}
+          pageSizeOptions={[...OPERATIONS_ORDER_PAGE_SIZES]}
+          rowActions={(order) => [
+            {
+              key: 'view',
+              label: '查看',
+              onClick: () => setSelectedOrderId(order.id),
+            },
+          ]}
+          rowActionMode="expanded"
+          emptyText={listQuery.isPending ? null : emptyText}
         />
-
-        <section className="fulfillment-surface" aria-label="平台订单列表">
-          <Form<FilterFormValues>
-            form={filterForm}
-            className="fulfillment-toolbar"
-            layout="inline"
-            initialValues={{
-              businessSource: '',
-              businessOrderNo: '',
-              status: initialStatus,
-              createdRange: null,
-            }}
-            onFinish={applyFilters}
-          >
-            <Form.Item name="businessSource" label="业务来源">
-              <Input allowClear placeholder="精确来源，如 local-life" style={{ width: 190 }} />
-            </Form.Item>
-            <Form.Item name="businessOrderNo" label="业务订单号">
-              <Input allowClear placeholder="精确单号" style={{ width: 200 }} />
-            </Form.Item>
-            <Form.Item name="status" label="平台状态">
-              <Select
-                style={{ width: 168 }}
-                options={[
-                  { value: 'all', label: '全部状态' },
-                  ...ORDER_STATUSES.map((status) => ({
-                    value: status,
-                    label: ORDER_STATUS_LABELS[status],
-                  })),
-                ]}
-              />
-            </Form.Item>
-            <Form.Item name="createdRange" label="创建时间（北京时间）" className="fulfillment-date-range">
-              <DatePicker.RangePicker
-                allowEmpty={[true, true]}
-                placeholder={['开始日期', '结束日期']}
-              />
-            </Form.Item>
-            <Form.Item>
-              <Space size={8} wrap>
-                <Button type="primary" htmlType="submit" icon={<Search size={14} />}>
-                  查询
-                </Button>
-                <Button onClick={resetFilters} icon={<RotateCcw size={14} />}>
-                  重置
-                </Button>
-                <Button
-                  onClick={refresh}
-                  icon={<RefreshCw size={14} />}
-                  loading={listQuery.isFetching}
-                >
-                  刷新
-                </Button>
-              </Space>
-            </Form.Item>
-          </Form>
-
-          {errorCopy ? (
-            <div className="fulfillment-feedback">
-              <Alert
-                type={errorCopy.type}
-                showIcon
-                title={errorCopy.title}
-                description={errorCopy.description}
-                action={
-                  <Button size="small" loading={listQuery.isFetching} onClick={refresh}>
-                    重试
-                  </Button>
-                }
-              />
-            </div>
-          ) : (
-            <Table<OperationsOrderListItemDto>
-              rowKey="id"
-              size="middle"
-              columns={columns}
-              dataSource={orders}
-              loading={listQuery.isPending || listQuery.isFetching}
-              locale={{ emptyText: listQuery.isPending ? null : emptyText }}
-              scroll={{ x: 1110 }}
-              pagination={{
-                current: page,
-                pageSize,
-                total,
-                pageSizeOptions: [...OPERATIONS_ORDER_PAGE_SIZES],
-                showSizeChanger: true,
-                showTotal: (value) => `共 ${value} 条`,
-                onChange: (nextPage, nextPageSize) => {
-                  setPage(nextPage);
-                  setPageSize(nextPageSize);
-                },
-              }}
-            />
-          )}
-        </section>
       </Space>
 
       <OrderDetailDrawer orderId={selectedOrderId} onClose={() => setSelectedOrderId(null)} />

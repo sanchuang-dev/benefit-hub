@@ -10,6 +10,8 @@ import { findValidSession, SESSION_COOKIE_NAME } from '../modules/auth/session.j
 
 export interface AppEnv {
   Variables: {
+    /** Server-generated correlation id; echoed as X-Request-Id and used in logs. */
+    requestId: string;
     admin: SessionPrincipal;
     sessionExpiresAt: number;
     /**

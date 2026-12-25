@@ -52,7 +52,7 @@ describe('AppSidebar', () => {
     const search = screen.getByLabelText('搜索菜单');
     fireEvent.change(search, { target: { value: '订单' } });
 
-    expect(screen.getByRole('menuitem', { name: '业务订单' })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: '订单与履约' })).toBeTruthy();
     expect(screen.queryByRole('menuitem', { name: '权益商品' })).toBeNull();
 
     fireEvent.change(search, { target: { value: '不存在的菜单' } });

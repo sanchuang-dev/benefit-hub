@@ -45,7 +45,22 @@ function product(
 }
 
 function listResponse(products: CatalogProduct[]): Response {
-  return jsonResponse(200, { products, page: 1, pageSize: 20, total: products.length });
+  return jsonResponse(200, {
+    products: products.map((product) => ({
+      ...product,
+      mapping: {
+        state: 'none',
+        provider: null,
+        productCode: null,
+        fulfillmentMode: null,
+        versionNumber: null,
+      },
+    })),
+    suppliers: [],
+    page: 1,
+    pageSize: 20,
+    total: products.length,
+  });
 }
 
 function emptyOverview(productId: string) {
@@ -722,7 +737,7 @@ describe('supplier mapping draft editor', () => {
 
     expect(await within(panel).findByText('草稿未通过本地校验')).toBeTruthy();
     expect(
-      within(panel).getByText('扣减单位与履约模式不匹配：A/B/C 使用 pack，D 使用 amount'),
+      within(panel).getByText('扣减方式与履约方式不匹配，请核对礼包份数或金额单位'),
     ).toBeTruthy();
     expect(
       within(panel).getByText('上游商品编码格式不正确，需为 1-64 位字母、数字或 . _ -'),

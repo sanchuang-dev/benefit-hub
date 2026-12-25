@@ -2,45 +2,41 @@ import {
   Alert,
   Breadcrumb,
   Button,
-  Card,
-  Descriptions,
   Empty,
-  Form,
-  Input,
-  Select,
+  Modal,
   Space,
-  Table,
-  Tabs,
   Tag,
   Typography,
 } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
-import { RefreshCw, RotateCcw, Search } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { RefreshCw } from 'lucide-react';
+import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import { useSessionQuery } from '../features/auth/use-auth';
+import { PageHeader } from '../components/PageHeader';
 import { SupplierConnectionDrawer } from '../features/suppliers/SupplierConnectionDrawer';
 import { SupplierReadTools } from '../features/suppliers/SupplierReadTools';
 import { SupplierProductsPanel } from '../features/catalog/SupplierProductsPanel';
 import { useSupplierProductsQuery } from '../features/catalog/use-catalog';
 import { useSupplierQuery, useSuppliersQuery, type SupplierSummary } from '../features/suppliers/use-suppliers';
-import { formatDateTime } from '../shared/lib/format-date-time';
 import { parseKeyword, setOptionalParam } from '../shared/lib/url-state';
 import '../shared/styles/data-panel.css';
+import {
+  DataPanel,
+  type PanelColumn,
+  type PanelFilter,
+  type PanelQuery,
+} from '../shared/components/DataPanel';
 
-const { Title, Paragraph, Text } = Typography;
-
-function formatObservedAt(iso: string): string {
-  const timestamp = Date.parse(iso);
-  return Number.isNaN(timestamp) ? iso : formatDateTime(timestamp);
-}
+const { Paragraph, Text } = Typography;
 
 type SupplierConfigStatus = 'all' | 'configured' | 'unconfigured';
 
-interface FilterFormValues {
-  keyword?: string;
+interface SupplierFilters {
+  keyword: string;
   status: SupplierConfigStatus;
 }
+
+const EMPTY_SUPPLIER_FILTERS: SupplierFilters = { keyword: '', status: 'all' };
 
 function supplierConfigLabel(supplier: SupplierSummary) {
   return supplier.catalogRead.configured ? (
@@ -63,7 +59,6 @@ export function SuppliersPage() {
   const navigate = useNavigate();
   const suppliers = useSuppliersQuery();
   const [searchParams, setSearchParams] = useSearchParams();
-  const [filterForm] = Form.useForm<FilterFormValues>();
 
   // Listing state is URL-owned so refresh, back/forward and shared links all
   // reproduce the same view instead of resetting to the unfiltered registry.
@@ -71,10 +66,6 @@ export function SuppliersPage() {
   const rawStatus = searchParams.get('status');
   const status: SupplierConfigStatus =
     rawStatus === 'configured' || rawStatus === 'unconfigured' ? rawStatus : 'all';
-
-  useEffect(() => {
-    filterForm.setFieldsValue({ keyword, status });
-  }, [filterForm, keyword, status]);
 
   // The registry is a small, complete list: the filters narrow the loaded
   // snapshot instead of issuing a second request. An unknown keyword or a
@@ -102,9 +93,9 @@ export function SuppliersPage() {
     setSearchParams(next, { replace: true });
   };
 
-  const applyFilters = (values: FilterFormValues) => {
-    const nextKeyword = values.keyword?.trim() ?? '';
-    const nextStatus = values.status ?? 'all';
+  const applyPanelQuery = (next: PanelQuery<SupplierFilters, never>) => {
+    const nextKeyword = next.filters.keyword?.trim() ?? '';
+    const nextStatus = next.filters.status ?? 'all';
     updateSearch((next) => {
       setOptionalParam(next, 'q', nextKeyword || null);
       setOptionalParam(next, 'status', nextStatus === 'all' ? null : nextStatus);
@@ -112,14 +103,13 @@ export function SuppliersPage() {
   };
 
   const resetFilters = () => {
-    filterForm.resetFields();
     updateSearch((next) => {
       next.delete('q');
       next.delete('status');
     });
   };
 
-  const columns: ColumnsType<SupplierSummary> = [
+  const columns: PanelColumn<SupplierSummary, never>[] = [
     {
       title: '供应商',
       key: 'supplier',
@@ -145,16 +135,26 @@ export function SuppliersPage() {
       render: (_, supplier) =>
         supplier.catalogRead.configured ? <Tag color="blue">已配置</Tag> : <Tag>未配置</Tag>,
     },
+  ];
+
+  const filterFields: PanelFilter<SupplierFilters>[] = [
     {
-      title: '操作',
-      key: 'action',
-      width: 116,
-      fixed: 'right',
-      render: (_, supplier) => (
-        <Button type="link" size="small" onClick={() => navigate('/suppliers/' + supplier.key)}>
-          查看供应商
-        </Button>
-      ),
+      key: 'keyword',
+      kind: 'text',
+      label: '关键词',
+      placeholder: '供应商名称或 Provider 标识',
+      width: 240,
+    },
+    {
+      key: 'status',
+      kind: 'select',
+      label: '接入状态',
+      width: 160,
+      options: [
+        { value: 'all', label: '全部状态' },
+        { value: 'configured', label: '凭证已配置' },
+        { value: 'unconfigured', label: '凭证待配置' },
+      ],
     },
   ];
 
@@ -168,239 +168,138 @@ export function SuppliersPage() {
 
   return (
     <div className="page">
-      <header className="page-header">
-        <Title level={2}>供应商管理</Title>
-        <Paragraph type="secondary">查看供货方、接入配置与供货商品。</Paragraph>
-      </header>
+      <PageHeader
+        title="供应商工作台"
+        description="按流程完成接入配置、目录验证、供货查询与履约核实。"
+      />
 
       <Space orientation="vertical" size={16} className="page-stack">
-        <section className="panel-surface" aria-label="供应商列表">
-          <div className="panel-toolbar-row">
-            <Form<FilterFormValues>
-              form={filterForm}
-              className="panel-toolbar"
-              layout="inline"
-              initialValues={{ keyword, status }}
-              onFinish={applyFilters}
-            >
-              <Form.Item name="keyword" label="关键词">
-                <Input allowClear placeholder="供应商名称或 Provider 标识" style={{ width: 240 }} />
-              </Form.Item>
-              <Form.Item name="status" label="接入状态">
-                <Select
-                  style={{ width: 160 }}
-                  options={[
-                    { value: 'all', label: '全部状态' },
-                    { value: 'configured', label: '凭证已配置' },
-                    { value: 'unconfigured', label: '凭证待配置' },
-                  ]}
-                />
-              </Form.Item>
-              <Form.Item>
-                <Space size={8}>
-                  <Button type="primary" htmlType="submit" icon={<Search size={14} />}>
-                    查询
-                  </Button>
-                  <Button onClick={resetFilters} icon={<RotateCcw size={14} />}>
-                    重置
-                  </Button>
-                </Space>
-              </Form.Item>
-            </Form>
-
-            <div className="panel-action">
-              <Button
-                icon={<RefreshCw size={14} />}
-                loading={suppliers.isFetching}
-                onClick={() => void suppliers.refetch()}
-              >
-                刷新
-              </Button>
-            </div>
-          </div>
-
-          {suppliers.isError ? (
-            <div className="panel-feedback">
-              <Alert
-                type="error"
-                showIcon
-                title="无法加载供应商档案"
-                description={suppliers.error.message}
-                action={
-                  <Button size="small" onClick={() => void suppliers.refetch()}>
-                    重试
-                  </Button>
-                }
-              />
-            </div>
-          ) : (
-            <Table<SupplierSummary>
-              size="middle"
-              rowKey="key"
-              columns={columns}
-              dataSource={visibleSuppliers}
-              loading={suppliers.isPending || suppliers.isFetching}
-              // While the first request is still in flight there is no
-              // registry fact yet, so the table must not claim "尚无已登记
-              //供应商"; the loading overlay carries that state instead.
-              locale={{ emptyText: suppliers.isPending ? null : emptyText }}
-              pagination={false}
-              scroll={{ x: 640 }}
-            />
-          )}
-        </section>
+        <DataPanel<SupplierSummary, SupplierFilters, never>
+          id="suppliers"
+          label="供应商列表"
+          rowKey={(supplier) => supplier.key}
+          query={{ filters: { keyword, status }, page: 1, pageSize: 20 }}
+          onQueryChange={applyPanelQuery}
+          initialFilters={EMPTY_SUPPLIER_FILTERS}
+          filters={filterFields}
+          columns={columns}
+          data={{
+            rows: visibleSuppliers,
+            total: visibleSuppliers.length,
+            loading: suppliers.isPending || suppliers.isFetching,
+            error: suppliers.isError ? suppliers.error : undefined,
+          }}
+          errorTitle="无法加载供应商档案"
+          onRefresh={() => void suppliers.refetch()}
+          rowActions={(supplier) => [
+            {
+              key: 'open',
+              label: '进入工作台',
+              onClick: () => navigate('/suppliers/' + supplier.key),
+            },
+          ]}
+          rowActionMode="expanded"
+          pagination={false}
+          emptyText={suppliers.isPending ? null : emptyText}
+        />
       </Space>
     </div>
   );
 }
 
-type SupplierDetailTab = 'overview' | 'catalog' | 'connection' | 'read-tools';
-
 export function SupplierDetailPage() {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
   const [probeRequested, setProbeRequested] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
+  const [readToolsOpen, setReadToolsOpen] = useState(false);
   const session = useSessionQuery();
   const supplier = useSupplierQuery('yangmao');
 
-  /**
-   * 供货商品 is the only deep-linkable sub-tab because the 供货目录 navigation
-   * entry targets it. It is URL-owned: `?tab=catalog` selects it and any other
-   * or unknown value falls back to 供应商概览. The remaining sub-tabs are click
-   * state only and keep the URL clean (the sidebar must never keep highlighting
-   * 供货目录 from a stale query). Switching tabs rewrites only the `tab` key
-   * with replace, so the panel's own supplierQ/paging keys survive a round-trip;
-   * the functional updater reads the latest params, so a filter written in the
-   * same tick as the switch is preserved.
-   */
   const catalogRequested = searchParams.get('tab') === 'catalog';
-  const [tab, setTab] = useState<SupplierDetailTab>(catalogRequested ? 'catalog' : 'overview');
-  const activeTab: SupplierDetailTab = catalogRequested ? 'catalog' : tab;
-
-  const changeTab = (key: string) => {
-    const nextTab: SupplierDetailTab =
-      key === 'catalog' || key === 'connection' || key === 'read-tools' ? key : 'overview';
-    setTab(nextTab);
-    setSearchParams(
-      (previous) => {
-        const next = new URLSearchParams(previous);
-        if (nextTab === 'catalog') next.set('tab', 'catalog');
-        else next.delete('tab');
-        return next;
-      },
-      { replace: true },
-    );
-  };
-
-  const catalog = useSupplierProductsQuery({ enabled: probeRequested || activeTab === 'catalog' });
+  const catalog = useSupplierProductsQuery({ enabled: probeRequested || catalogRequested });
 
   const supplierInfo = supplier.data?.supplier;
   const hasReadResult = probeRequested || catalog.isSuccess || catalog.isError;
   const readConfigured = supplierInfo?.catalogRead.configured ?? false;
+  const canManageConnection = session.data?.admin.role === 'admin';
   const probeStatus = catalog.isSuccess ? (
     <Tag color="green">本次目录读取成功</Tag>
   ) : catalog.isError ? (
     <Tag color="orange">目录读取失败</Tag>
-  ) : probeRequested || activeTab === 'catalog' ? (
+  ) : probeRequested || catalogRequested ? (
     <Tag>正在读取目录</Tag>
   ) : (
     <Tag>尚未执行目录验证</Tag>
   );
 
-  const overview = (
+  const catalogWorkbench = (
     <Space orientation="vertical" size={16} className="page-stack">
-      <Card title="接入与供货概览">
-        <Descriptions
-          size="small"
-          bordered
-          column={{ xs: 1, sm: 1, md: 2 }}
-          items={[
-            { key: 'provider', label: '供货方', children: supplierInfo?.name ?? '—' },
-            { key: 'providerKey', label: 'Provider 标识', children: <Text code>yangmao</Text> },
-            {
-              key: 'config',
-              label: 'D 商品读取凭证',
-              children: supplierInfo ? supplierConfigLabel(supplierInfo) : '待核实',
-            },
-            { key: 'connection', label: '目录读取结果', children: probeStatus },
-            { key: 'balance', label: '上游额度余额', children: '商户只读余额接口尚无实证' },
-            { key: 'cost', label: '实际扣额和手续费', children: '缺有效订单/账本实证，不以商品售价推断' },
-          ]}
+      {!readConfigured && supplier.isSuccess ? (
+        <Alert
+          type="warning"
+          showIcon
+          message="目录读取凭证未配置"
+          description="先完成接入配置，再验证目录读取。"
+          action={
+            <Button size="small" type="primary" onClick={() => setEditorOpen(true)}>
+              去接入配置
+            </Button>
+          }
         />
-      </Card>
-
-      <Card
-        title="D 模式目录读取验证"
-        extra={
-          <Button
-            icon={<RefreshCw size={14} />}
-            loading={catalog.isFetching}
-            disabled={!readConfigured}
-            onClick={() => {
-              if (!hasReadResult) setProbeRequested(true);
-              else void catalog.refetch();
-            }}
-          >
-            {hasReadResult ? '重新验证' : '验证目录读取'}
-          </Button>
-        }
-      >
-        {!readConfigured && supplier.isSuccess ? (
-          <Alert
-            type="warning"
-            showIcon
-            title="服务器未配置上力只读凭证"
-            description="上力 D 商品读取尚未配置。管理员可在「接入与规则」中保存接口地址和测试凭证，保存后由服务器从数据库读取。"
-          />
-        ) : !hasReadResult ? (
-          <Alert
-            type="info"
-            showIcon
-            title="尚未执行连接验证"
-            description="凭证是否配置与接口是否可用是两件事。点击“验证目录读取”才会向本平台发起有鉴权的 GET，由服务器执行上力签名只读查询。"
-          />
-        ) : catalog.isError ? (
-          <Alert
-            type="error"
-            showIcon
-            title="上力目录读取失败"
-            description={catalog.error.message}
-          />
-        ) : catalog.isSuccess ? (
-          <Space orientation="vertical" size={8}>
-            <Space wrap>
-              <Tag color="green">查询成功</Tag>
-              <Text>返回商品数：{catalog.data.products.length}</Text>
-              <Text type="secondary">获取于 {formatObservedAt(catalog.data.observedAt)}</Text>
+      ) : catalog.isError ? (
+        <Alert
+          type="error"
+          showIcon
+          message="目录读取失败"
+          description={catalog.error.message}
+          action={
+            <Button
+              size="small"
+              onClick={() => {
+                if (!hasReadResult) setProbeRequested(true);
+                else void catalog.refetch();
+              }}
+            >
+              重试验证
+            </Button>
+          }
+        />
+      ) : !catalog.isSuccess ? (
+        <Alert
+          type="info"
+          showIcon
+          message="先验证目录读取"
+          description="验证通过后直接在下方查看真实供应商商品列表。"
+          action={
+            <Space size={8}>
+              <Button
+                size="small"
+                type="primary"
+                icon={<RefreshCw size={14} />}
+                loading={catalog.isFetching}
+                disabled={!readConfigured}
+                onClick={() => {
+                  if (!hasReadResult) setProbeRequested(true);
+                  else void catalog.refetch();
+                }}
+              >
+                验证目录
+              </Button>
+              {session.data?.admin.role === 'admin' ? (
+                <Button size="small" onClick={() => setReadToolsOpen(true)}>
+                  打开联调弹窗
+                </Button>
+              ) : null}
             </Space>
-            <Button type="primary" onClick={() => changeTab('catalog')}>浏览供货商品</Button>
-          </Space>
-        ) : (
-          <Text type="secondary">正在向服务器查询上力目录…</Text>
-        )}
-      </Card>
-    </Space>
-  );
-
-  const connection = (
-    <Space orientation="vertical" size={16} className="page-stack">
-      <Card
-        title="接入方式"
-        extra={session.data?.admin.role === 'admin' ? <Button type="primary" onClick={() => setEditorOpen(true)}>编辑接入配置</Button> : null}
-      >
-        <Descriptions
-          column={1}
-          size="small"
-          items={[
-            { key: 'read', label: '读取实现', children: '服务器端签名 D 模式 Open API，浏览器通过同源登录态接口读取' },
-            { key: 'list', label: '商品列表', children: <Text code>GET /api/v1/catalog/supplier-products</Text> },
-            { key: 'detail', label: '商品详情', children: <Text code>GET /api/v1/catalog/supplier-products/:productCode</Text> },
-            { key: 'credentials', label: '测试凭证状态', children: supplierInfo ? supplierConfigLabel(supplierInfo) : '待核实' },
-            { key: 'secrets', label: '凭证处理', children: '管理员可修改配置；凭证加密保存于平台数据库，客户端不会读取或回显旧密钥' },
-            { key: 'quota', label: '额度分类', children: '礼包份数、权益余额（人民币）分别管理；暂无已证实的商户余额读取合同' },
-          ]}
+          }
         />
-      </Card>
+      ) : null}
+
+      <SupplierProductsPanel
+        onOpenConnectionStep={() => setEditorOpen(true)}
+        onOpenReadTools={() => setReadToolsOpen(true)}
+        canManageConnection={canManageConnection}
+      />
     </Space>
   );
 
@@ -414,32 +313,36 @@ export function SupplierDetailPage() {
        * single back affordance.
        */}
       <header className="page-header">
-        <div className="page-header-title">
-          <Breadcrumb
-            className="page-breadcrumb"
-            aria-label="面包屑"
-            separator=">"
-            items={[
-              { key: 'parent', title: '供应商管理' },
-              { key: 'current', title: '上力' },
-            ]}
-            itemRender={(item) =>
-              item.key === 'current' ? (
-                <span role="heading" aria-level={2} className="page-breadcrumb-current">
-                  {item.title}
-                </span>
-              ) : (
-                <Link to="/suppliers">{item.title}</Link>
-              )
-            }
-          />
-          <Space size={8} wrap className="page-header-status">
-            <Tag>Provider: yangmao</Tag>
-            {supplierInfo ? supplierConfigLabel(supplierInfo) : <Tag>档案加载中</Tag>}
-            {probeStatus}
-          </Space>
+        <div className="page-header-main">
+          <div className="page-header-title">
+            <Breadcrumb
+              className="page-breadcrumb"
+              aria-label="面包屑"
+              separator=">"
+              items={[
+                { key: 'parent', title: '供应商管理' },
+                { key: 'current', title: '上力' },
+              ]}
+              itemRender={(item) =>
+                item.key === 'current' ? (
+                  <span role="heading" aria-level={2} className="page-breadcrumb-current">
+                    {item.title}
+                  </span>
+                ) : (
+                  <Link to="/suppliers">{item.title}</Link>
+                )
+              }
+            />
+            <Space size={8} wrap className="page-header-status">
+              <Tag>Provider: yangmao</Tag>
+              {supplierInfo ? supplierConfigLabel(supplierInfo) : <Tag>档案加载中</Tag>}
+              {probeStatus}
+            </Space>
+          </div>
+          <Paragraph type="secondary" className="page-header-description">
+            配置通过后直接看供货商品列表；联调按需在弹窗完成。
+          </Paragraph>
         </div>
-        <Paragraph type="secondary">接入配置、商品目录与供货信息。</Paragraph>
       </header>
 
       <Space orientation="vertical" size={16} className="page-stack">
@@ -453,16 +356,17 @@ export function SupplierDetailPage() {
           />
         ) : null}
         <SupplierConnectionDrawer open={editorOpen} onClose={() => setEditorOpen(false)} />
-        <Tabs
-          activeKey={activeTab}
-          onChange={changeTab}
-          items={[
-            { key: 'overview', label: '供应商概览', children: overview },
-            { key: 'catalog', label: '供货商品', children: <SupplierProductsPanel /> },
-            { key: 'connection', label: '接入与规则', children: connection },
-            ...(session.data?.admin.role === 'admin' ? [{ key: 'read-tools', label: '只读联调', children: <SupplierReadTools /> }] : []),
-          ]}
-        />
+        <Modal
+          open={readToolsOpen}
+          title="上力只读联调"
+          onCancel={() => setReadToolsOpen(false)}
+          footer={null}
+          width={920}
+          destroyOnHidden
+        >
+          <SupplierReadTools />
+        </Modal>
+        {catalogWorkbench}
       </Space>
     </div>
   );

@@ -5,7 +5,7 @@ import type {
   SaveMappingDraftRequest,
   ValidateMappingDraftRequest,
 } from '@sanchuang-dev/benefit-contracts';
-import { ApiError } from '../../shared/lib/api-client';
+import { ApiError } from '../../shared/api';
 import {
   activateMappingDraft,
   fetchMappingOverview,
@@ -25,9 +25,9 @@ export const mappingQueryKeys = {
 export function useMappingOverviewQuery(productId: string | undefined) {
   return useQuery<MappingOverviewDto, Error>({
     queryKey: mappingQueryKeys.overview(productId ?? ''),
-    queryFn: () => {
+    queryFn: ({ signal }) => {
       if (!productId) throw new Error('商品 ID 缺失');
-      return fetchMappingOverview(productId);
+      return fetchMappingOverview(productId, signal);
     },
     enabled: Boolean(productId),
     staleTime: 0,

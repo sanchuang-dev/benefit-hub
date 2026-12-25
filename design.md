@@ -6,6 +6,8 @@
 >
 > 本文只管 UI 视觉、页面布局、状态呈现和交互行为。框架选型、组件使用规则、状态归属与技术实现约束见 [docs/architecture.md](docs/architecture.md)；商品映射领域规则和运营边界见 [docs/product-scope.md](docs/product-scope.md)。
 
+> **2026-12-25 基线更新**：维护者确认管理端通用视觉与交互规范可直接采用 [web-stack-starter 的 design contract](https://github.com/dangjingtao/web-stack-starter/blob/dev/design.md)。已依此引入 `PageHeader` / `PageInfoHelp`、starter 版 `DataPanel` 与工作页签右键操作：页头承载 sticky 标题、描述、业务状态、`extra` 与可选 `subnav`；纯解释性的 info 说明可经 `PageInfoProvider` 收口到标题旁的帮助按钮，错误、警告和影响操作的提示必须保持可见。Benefit Hub 的品牌资产、业务页面职责、A/B/C/D 文案与登录页专项仍以下文为准；与 starter 通用基线冲突时，以本文的 Benefit Hub 专项条款和最新实现为准。
+
 ## 1. 设计定位与不变量
 
 **关键词：蓝白、轻量、高信息密度、现代企业运营台、可演示、不过度装饰。**

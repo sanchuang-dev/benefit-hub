@@ -3,7 +3,7 @@ import type {
   OperationsOrderDetailDto,
   OperationsOrderListResponse,
 } from '@sanchuang-dev/benefit-contracts';
-import { ApiError } from '../../shared/lib/api-client';
+import { ApiError } from '../../shared/api';
 import { fetchOrderDetail, fetchOrders, type OrderListParams } from './api';
 
 export const operationsOrderQueryKeys = {
@@ -15,7 +15,7 @@ export const operationsOrderQueryKeys = {
 export function useOrdersQuery(params: OrderListParams) {
   return useQuery<OperationsOrderListResponse, ApiError>({
     queryKey: operationsOrderQueryKeys.list(params),
-    queryFn: () => fetchOrders(params),
+    queryFn: ({ signal }) => fetchOrders(params, signal),
     // Paging and filtering keep the previous page visible instead of flashing
     // an empty table while the next server page is in flight.
     placeholderData: keepPreviousData,
@@ -27,9 +27,9 @@ export function useOrdersQuery(params: OrderListParams) {
 export function useOrderDetailQuery(orderId: string | null) {
   return useQuery<OperationsOrderDetailDto, ApiError>({
     queryKey: operationsOrderQueryKeys.detail(orderId ?? ''),
-    queryFn: () => {
+    queryFn: ({ signal }) => {
       if (!orderId) throw new Error('订单 ID 缺失');
-      return fetchOrderDetail(orderId);
+      return fetchOrderDetail(orderId, signal);
     },
     enabled: Boolean(orderId),
     staleTime: 0,

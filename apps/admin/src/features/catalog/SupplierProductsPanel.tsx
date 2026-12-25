@@ -34,14 +34,13 @@ import {
   setOptionalParam,
 } from '../../shared/lib/url-state';
 import { useSupplierProductQuery, useSupplierProductsQuery } from './use-catalog';
-import { ApiError } from '../../shared/lib/api-client';
+import { ApiError } from '../../shared/api';
 import { formatDateTime } from '../../shared/lib/format-date-time';
 import { useUiPrefs, type CatalogViewMode } from '../../shared/lib/ui-prefs';
 
 const { Text } = Typography;
 
 const SUPPLIER_DISPLAY_NAME = '上力';
-const SUPPLIER_PROVIDER_KEY = 'yangmao';
 
 interface FilterFormValues {
   supplierKeyword?: string;
@@ -53,6 +52,7 @@ function formatObservedAt(iso: string): string {
 }
 
 function supplierErrorCopy(error: Error): {
+  reason: 'not-configured' | 'session-expired' | 'auth-failed' | 'timeout' | 'failed';
   type: 'warning' | 'error';
   title: string;
   description: string;
@@ -60,6 +60,7 @@ function supplierErrorCopy(error: Error): {
   if (error instanceof ApiError) {
     if (error.code === 'SUPPLIER_NOT_CONFIGURED' || error.status === 503) {
       return {
+        reason: 'not-configured',
         type: 'warning',
         title: '尚未配置上力只读凭证',
         description:
@@ -68,6 +69,7 @@ function supplierErrorCopy(error: Error): {
     }
     if (error.status === 401) {
       return {
+        reason: 'session-expired',
         type: 'error',
         title: '登录状态已失效',
         description: '请刷新页面并重新登录后再读取供应商商品。',
@@ -75,6 +77,7 @@ function supplierErrorCopy(error: Error): {
     }
     if (error.code === 'SUPPLIER_AUTH_FAILED' || error.code === 'SUPPLIER_FORBIDDEN') {
       return {
+        reason: 'auth-failed',
         type: 'error',
         title: '上力供应商鉴权失败',
         description: `${error.message}。这不是空目录，请联系管理员检查服务器侧只读凭证。`,
@@ -82,12 +85,14 @@ function supplierErrorCopy(error: Error): {
     }
     if (error.code === 'SUPPLIER_TIMEOUT') {
       return {
+        reason: 'timeout',
         type: 'error',
         title: '上力供应商响应超时',
         description: '本次读取没有拿到供应商结果；页面不会把超时显示成空列表，请稍后重试。',
       };
     }
     return {
+      reason: 'failed',
       type: 'error',
       title: '供应商商品读取失败',
       description: `${error.message}。本次没有可确认的供应商目录，页面不会显示成空列表。`,
@@ -95,6 +100,7 @@ function supplierErrorCopy(error: Error): {
   }
 
   return {
+    reason: 'failed',
     type: 'error',
     title: '供应商商品读取失败',
     description: '请求失败，请稍后重试。',
@@ -200,7 +206,15 @@ function SupplierProductDrawer({
  * non-success or unconfigured state stays visibly distinct from a real empty
  * catalogue, and no availability, stock, balance or sync time is invented.
  */
-export function SupplierProductsPanel() {
+export function SupplierProductsPanel({
+  onOpenConnectionStep,
+  onOpenReadTools,
+  canManageConnection = false,
+}: {
+  onOpenConnectionStep?: () => void;
+  onOpenReadTools?: () => void;
+  canManageConnection?: boolean;
+}) {
   const listQuery = useSupplierProductsQuery();
   const [searchParams, setSearchParams] = useSearchParams();
   const [filterForm] = Form.useForm<FilterFormValues>();
@@ -301,8 +315,8 @@ export function SupplierProductsPanel() {
       key: 'name',
       width: 180,
       render: () => (
-        <Tooltip title="列表接口未提供可靠名称；选中商品后通过只读详情读取">
-          <Text type="secondary">尚未获取</Text>
+        <Tooltip title="目录列表只提供商品编码和报价；商品名称请查看详情">
+          <Text type="secondary">查看详情获取</Text>
         </Tooltip>
       ),
     },
@@ -357,55 +371,56 @@ export function SupplierProductsPanel() {
 
   return (
     <section className="catalog-surface" aria-label="供应商商品列表">
-      <div className="catalog-supplier-banner">
-        <Space size={8} wrap>
-          <Tag color="blue">{`供货方：${SUPPLIER_DISPLAY_NAME}`}</Tag>
-          <Text type="secondary">{`Provider: ${SUPPLIER_PROVIDER_KEY}`}</Text>
-          <Tag>只读来源目录</Tag>
-        </Space>
-        <Text type="secondary">
-          目录展示上力返回的商品编码与报价；选中单品后可查询名称等详情。
-        </Text>
+      <div className="panel-toolbar-row">
+        <Form<FilterFormValues>
+          form={filterForm}
+          className="catalog-toolbar"
+          layout="inline"
+          initialValues={{ supplierKeyword: appliedKeyword }}
+          onFinish={applyFilters}
+        >
+          <Form.Item name="supplierKeyword" label="上游商品编码">
+            <Input allowClear placeholder="输入上游 productCode" style={{ width: 240 }} />
+          </Form.Item>
+          <Form.Item>
+            <Space size={8} wrap>
+              <Button type="primary" htmlType="submit" icon={<Search size={14} />}>
+                查询
+              </Button>
+              <Button onClick={resetFilters} icon={<RotateCcw size={14} />}>
+                重置
+              </Button>
+              <Button
+                onClick={refresh}
+                icon={<RefreshCw size={14} />}
+                loading={listQuery.isFetching}
+              >
+                刷新目录
+              </Button>
+            </Space>
+          </Form.Item>
+          <Form.Item label="视图">
+            <Segmented
+              value={supplierView}
+              onChange={(value) => setSupplierView(value as CatalogViewMode)}
+              options={[
+                { label: '表格', value: 'table' },
+                { label: '卡片', value: 'card' },
+              ]}
+            />
+          </Form.Item>
+        </Form>
+        {canManageConnection ? (
+          <div className="panel-action">
+            <Space size={8}>
+              <Button onClick={onOpenConnectionStep}>编辑接入配置</Button>
+              <Button type="primary" onClick={onOpenReadTools}>
+                打开联调弹窗
+              </Button>
+            </Space>
+          </div>
+        ) : null}
       </div>
-
-      <Form<FilterFormValues>
-        form={filterForm}
-        className="catalog-toolbar"
-        layout="inline"
-        initialValues={{ supplierKeyword: appliedKeyword }}
-        onFinish={applyFilters}
-      >
-        <Form.Item name="supplierKeyword" label="上游商品编码">
-          <Input allowClear placeholder="输入上游 productCode" style={{ width: 240 }} />
-        </Form.Item>
-        <Form.Item>
-          <Space size={8} wrap>
-            <Button type="primary" htmlType="submit" icon={<Search size={14} />}>
-              查询
-            </Button>
-            <Button onClick={resetFilters} icon={<RotateCcw size={14} />}>
-              重置
-            </Button>
-            <Button
-              onClick={refresh}
-              icon={<RefreshCw size={14} />}
-              loading={listQuery.isFetching}
-            >
-              刷新目录
-            </Button>
-          </Space>
-        </Form.Item>
-        <Form.Item label="视图">
-          <Segmented
-            value={supplierView}
-            onChange={(value) => setSupplierView(value as CatalogViewMode)}
-            options={[
-              { label: '表格', value: 'table' },
-              { label: '卡片', value: 'card' },
-            ]}
-          />
-        </Form.Item>
-      </Form>
 
       {errorCopy ? (
         <div className="catalog-feedback">
@@ -415,9 +430,16 @@ export function SupplierProductsPanel() {
             title={errorCopy.title}
             description={errorCopy.description}
             action={
-              <Button size="small" loading={listQuery.isFetching} onClick={refresh}>
-                重试
-              </Button>
+              <Space direction="vertical" size={8}>
+                {errorCopy.reason === 'not-configured' && onOpenConnectionStep ? (
+                  <Button size="small" type="primary" onClick={onOpenConnectionStep}>
+                    去第 1 步接入配置
+                  </Button>
+                ) : null}
+                <Button size="small" loading={listQuery.isFetching} onClick={refresh}>
+                  重试
+                </Button>
+              </Space>
             }
           />
         </div>
@@ -471,7 +493,7 @@ export function SupplierProductsPanel() {
                         ]}
                       >
                         <Space orientation="vertical" size={6}>
-                          <Text type="secondary">商品名称：尚未获取（选中后读取）</Text>
+                          <Text type="secondary">商品名称：查看详情获取</Text>
                           <Space size={6} wrap>
                             <Text type="secondary">可用状态：</Text>
                             <Tag>待核实</Tag>

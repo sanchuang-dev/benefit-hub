@@ -17,6 +17,9 @@ importers:
 
   apps/admin:
     dependencies:
+      '@sanchuang-dev/benefit-api-client':
+        specifier: workspace:*
+        version: link:../../packages/api-client
       '@sanchuang-dev/benefit-contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
@@ -26,6 +29,9 @@ importers:
       antd:
         specifier: ^6.0.0
         version: 6.6.7(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      dayjs:
+        specifier: ^1.11.23
+        version: 1.11.23
       echarts:
         specifier: ^6.1.0
         version: 6.1.0
@@ -106,6 +112,22 @@ importers:
       tsx:
         specifier: ^4.23.15
         version: 4.23.15
+      vitest:
+        specifier: ^4.1.12
+        version: 4.1.12(@types/node@22.20.5)(jsdom@27.4.0)(vite@7.3.7(@types/node@22.20.5)(tsx@4.23.15))
+
+  packages/api-client:
+    dependencies:
+      '@sanchuang-dev/benefit-contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      typescript:
+        specifier: ^5.9.3
+        version: 5.9.3
       vitest:
         specifier: ^4.1.12
         version: 4.1.12(@types/node@22.20.5)(jsdom@27.4.0)(vite@7.3.7(@types/node@22.20.5)(tsx@4.23.15))

@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ApiError } from '../../shared/lib/api-client';
+import { ApiError } from '../../shared/api';
 import {
   createApplication,
   fetchApplication,
@@ -29,7 +29,7 @@ export const applicationQueryKeys = {
 export function useApplicationsQuery(params: ApplicationListParams) {
   return useQuery<ApplicationListResponse, ApiError>({
     queryKey: applicationQueryKeys.list(params),
-    queryFn: () => fetchApplications(params),
+    queryFn: ({ signal }) => fetchApplications(params, signal),
     placeholderData: keepPreviousData,
     retry: false,
   });
@@ -42,9 +42,9 @@ export function useApplicationsQuery(params: ApplicationListParams) {
 export function useApplicationQuery(id: string | undefined) {
   return useQuery<ApplicationDetailResponse, ApiError>({
     queryKey: applicationQueryKeys.detail(id ?? ''),
-    queryFn: () => {
+    queryFn: ({ signal }) => {
       if (!id) throw new Error('应用 ID 缺失');
-      return fetchApplication(id);
+      return fetchApplication(id, signal);
     },
     enabled: Boolean(id),
     staleTime: 0,

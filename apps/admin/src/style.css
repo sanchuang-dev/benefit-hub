@@ -1,5 +1,16 @@
 :root {
   color-scheme: light;
+  /* Shell palette for shared admin surfaces (kept in sync with theme.ts). */
+  --admin-surface: #ffffff;
+  --admin-line: #e8eaed;
+  --admin-separator: #e8eaed;
+  --admin-canvas: #f5f6f8;
+  --admin-primary: #2563eb;
+  --admin-selected: #eaf2ff;
+  --admin-muted: #64748b;
+  --admin-subtle: #94a3b8;
+  --admin-ink: #1f2937;
+  --admin-hover: #f5f8ff;
 }
 
 * {

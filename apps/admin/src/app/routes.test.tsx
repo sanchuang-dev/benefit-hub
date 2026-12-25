@@ -85,9 +85,11 @@ describe('login flow', () => {
 
     expect(await screen.findByRole('heading', { name: '总览' }, { timeout: 5000 })).toBeTruthy();
     expect(screen.queryByText('供应商履约保持禁用')).toBeNull();
-    for (const label of ['总览', '权益中心', '权益商品', '价值换算', '供给中心', '供应商管理', '供货目录', '开放平台', '下游应用', '接口管理', '订单履约', '业务订单', '平台治理', '账号与权限', '安全与会话', '操作审计', '平台状态']) {
+    for (const label of ['总览', '权益中心', '权益商品', '供给中心', '供应商管理', '供货目录', '开放平台', '下游应用', '订单履约', '订单与履约', '平台治理', '账号与权限', '安全与会话', '操作审计', '平台状态']) {
       expect(screen.getAllByText(label).length).toBeGreaterThan(0);
     }
+    expect(screen.queryByText('价值换算')).toBeNull();
+    expect(screen.queryByText('接口管理')).toBeNull();
     expect(screen.getAllByText('运维管理员').length).toBeGreaterThan(0);
     expect(screen.getByRole('tab', { name: '总览' })).toBeTruthy();
 
@@ -143,10 +145,10 @@ describe('login flow', () => {
     renderRoutes('/');
 
     expect(await screen.findByRole('tab', { name: '总览' }, { timeout: 5000 })).toBeTruthy();
-    fireEvent.click(screen.getByRole('menuitem', { name: '业务订单' }));
+    fireEvent.click(screen.getByRole('menuitem', { name: '订单与履约' }));
 
-    expect(await screen.findByRole('heading', { name: '业务订单' })).toBeTruthy();
-    expect(screen.getByRole('tab', { name: /业务订单/ })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: '订单与履约' })).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /订单与履约/ })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('tab', { name: '总览' }));
     expect(await screen.findByRole('heading', { name: '总览' })).toBeTruthy();
@@ -157,11 +159,11 @@ describe('login flow', () => {
     mockFetch((url) => {
       if (url === '/api/v1/auth/session') return jsonResponse(200, SESSION);
       if (url.startsWith('/api/v1/catalog/products?')) {
-        return jsonResponse(200, { products: [], page: 1, pageSize: 20, total: 0 });
+        return jsonResponse(200, { products: [], suppliers: [], page: 1, pageSize: 20, total: 0 });
       }
       if (url === '/api/v1/suppliers/yangmao') {
         return jsonResponse(200, {
-          supplier: { key: 'yangmao', name: '上力', catalogRead: { supported: true, configured: true } },
+          supplier: { key: 'yangmao', name: '上力', catalogRead: { supported: true, configured: true, source: 'database', locked: false, canEdit: true } },
         });
       }
       if (url.startsWith('/api/v1/catalog/supplier-products')) {
@@ -176,19 +178,14 @@ describe('login flow', () => {
     expect(await screen.findByRole('menuitem', { name: '权益商品' })).toBeTruthy();
     fireEvent.click(screen.getByRole('menuitem', { name: '供货目录' }));
 
-    // 供货目录 opens the supplier detail's 供货商品 sub-tab, and the work tab
-    // keeps its own label instead of collapsing into 供应商管理.
+    // 供货目录 opens supplier detail in catalog-read mode, while preserving
+    // the dedicated workspace entry.
     await waitFor(() => expect(router.state.location.pathname).toBe('/suppliers/yangmao'));
     expect(router.state.location.search).toBe('?tab=catalog');
     expect(await screen.findByRole('heading', { name: '上力' })).toBeTruthy();
     expect(screen.getByRole('tab', { name: '供货目录' })).toBeTruthy();
-    expect(screen.getByRole('tab', { name: '供货商品', selected: true })).toBeTruthy();
-
-    // Sub-tab switches clean the URL so the menu highlights the owning entry.
-    fireEvent.click(screen.getByRole('tab', { name: '供应商概览' }));
-    await waitFor(() => expect(router.state.location.search).toBe(''));
-    expect(screen.getByRole('tab', { name: '供应商概览', selected: true })).toBeTruthy();
-    expect(screen.getByRole('tab', { name: '供应商管理' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '编辑接入配置' })).toBeTruthy();
+    expect(await screen.findByRole('region', { name: '供应商商品列表' })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('menuitem', { name: '权益商品' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/catalog'));
@@ -198,15 +195,15 @@ describe('login flow', () => {
     fireEvent.click(screen.getByRole('tab', { name: '供货目录' }));
     await waitFor(() => expect(router.state.location.search).toBe('?tab=catalog'));
     expect(router.state.location.pathname).toBe('/suppliers/yangmao');
-    expect(screen.getByRole('tab', { name: '供货商品', selected: true })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: '上力' })).toBeTruthy();
   }, 45_000);
 
-  it('keeps the click-only supplier detail sub-tabs usable without dirtying the URL', async () => {
+  it('uses tab query as optional catalog deep link without in-page tabs', async () => {
     mockFetch((url) => {
       if (url === '/api/v1/auth/session') return jsonResponse(200, SESSION);
       if (url === '/api/v1/suppliers/yangmao') {
         return jsonResponse(200, {
-          supplier: { key: 'yangmao', name: '上力', catalogRead: { supported: true, configured: true } },
+          supplier: { key: 'yangmao', name: '上力', catalogRead: { supported: true, configured: true, source: 'database', locked: false, canEdit: true } },
         });
       }
       if (url.startsWith('/api/v1/catalog/supplier-products')) {
@@ -218,24 +215,13 @@ describe('login flow', () => {
     });
 
     const { router } = renderRoutes('/suppliers/yangmao?tab=catalog');
-    expect(await screen.findByRole('tab', { name: '供货商品', selected: true })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: '上力' })).toBeTruthy();
+    expect(await screen.findByRole('region', { name: '供应商商品列表' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '编辑接入配置' })).toBeTruthy();
 
-    // 接入与规则 and 只读联调 are not deep-linkable, but clicking them must still
-    // switch the pane while dropping the tab query.
-    fireEvent.click(screen.getByRole('tab', { name: '接入与规则' }));
-    expect(await screen.findByRole('button', { name: '编辑接入配置' })).toBeTruthy();
-    await waitFor(() => expect(router.state.location.search).toBe(''));
-    expect(screen.getByRole('tab', { name: '接入与规则', selected: true })).toBeTruthy();
-
-    fireEvent.click(screen.getByRole('tab', { name: '只读联调' }));
+    fireEvent.click(screen.getByRole('button', { name: '打开联调弹窗' }));
     expect(await screen.findByRole('textbox', { name: '获授权测试手机号' })).toBeTruthy();
-    expect(router.state.location.search).toBe('');
-    expect(screen.getByRole('tab', { name: '只读联调', selected: true })).toBeTruthy();
-
-    // The URL still governs 供货商品 when it is requested explicitly.
-    fireEvent.click(screen.getByRole('tab', { name: '供货商品' }));
-    await waitFor(() => expect(router.state.location.search).toBe('?tab=catalog'));
-    expect(screen.getByRole('tab', { name: '供货商品', selected: true })).toBeTruthy();
+    expect(router.state.location.search).toBe('?tab=catalog');
   }, 30_000);
 
   it('filters the sidebar menu by search and restores it when cleared', async () => {
@@ -260,12 +246,12 @@ describe('login flow', () => {
     const search = await screen.findByLabelText('搜索菜单', undefined, { timeout: 5000 });
     fireEvent.change(search, { target: { value: '订单' } });
 
-    expect(screen.getByRole('menuitem', { name: '业务订单' })).toBeTruthy();
+    expect(screen.getByRole('menuitem', { name: '订单与履约' })).toBeTruthy();
     expect(screen.queryByRole('menuitem', { name: '权益商品' })).toBeNull();
     expect(screen.queryByRole('menuitem', { name: '操作审计' })).toBeNull();
 
-    fireEvent.click(screen.getByRole('menuitem', { name: '业务订单' }));
-    expect(await screen.findByRole('heading', { name: '业务订单' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('menuitem', { name: '订单与履约' }));
+    expect(await screen.findByRole('heading', { name: '订单与履约' })).toBeTruthy();
 
     fireEvent.change(search, { target: { value: '不存在的菜单' } });
     expect(screen.getByText('未找到匹配的菜单')).toBeTruthy();
@@ -282,7 +268,7 @@ describe('login flow', () => {
         suppliers: [{
           key: 'yangmao',
           name: '上力',
-          catalogRead: { supported: true, configured: false },
+          catalogRead: { supported: true, configured: false, source: 'none', locked: false, canEdit: true },
         }],
       });
       if (url === '/api/v1/catalog/supplier-products') return jsonResponse(200, {
@@ -302,8 +288,8 @@ describe('login flow', () => {
 
     renderRoutes('/');
     fireEvent.click(await screen.findByRole('menuitem', { name: '供应商管理' }));
-    expect(await screen.findByRole('heading', { name: '供应商管理' })).toBeTruthy();
-    expect(await screen.findByRole('button', { name: '查看供应商' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: '供应商工作台' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: '进入工作台' })).toBeTruthy();
   }, 30_000);
 
   it('opens downstream applications with their actual authorization capability', async () => {
@@ -334,13 +320,13 @@ describe('login flow', () => {
     expect(await screen.findByRole('heading', { name: '下游应用' })).toBeTruthy();
     expect(
       await screen.findByText(
-        '运行时授权已生效：应用启停、凭证状态与商品授权都会约束真实机器调用。',
+        '运行时会校验应用启停、凭证状态和商品授权。',
       ),
     ).toBeTruthy();
     expect(screen.getByRole('tab', { name: /下游应用/ })).toBeTruthy();
   }, 30_000);
 
-  it('opens planned platform destinations with their honest capability notices', async () => {
+  it('keeps planned platform destinations routable with capability notices', async () => {
     mockFetch((url) => {
       if (url === '/api/v1/auth/session') return jsonResponse(200, SESSION);
       if (url === '/api/v1/system/status') {
@@ -353,17 +339,16 @@ describe('login flow', () => {
       }
       return undefined;
     });
-    renderRoutes('/');
+    renderRoutes('/value-rules');
+    expect(await screen.findByRole('heading', { name: '价值换算' })).toBeTruthy();
+    expect(screen.getByText('价值换算规则服务尚未接入')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /价值换算/ })).toBeTruthy();
 
-    for (const [name, notice] of [
-      ['价值换算', '价值换算规则服务尚未接入'],
-      ['接口管理', '配置驱动的接口生成与发布尚未接入'],
-    ]) {
-      fireEvent.click(await screen.findByRole('menuitem', { name }));
-      expect(await screen.findByRole('heading', { name })).toBeTruthy();
-      expect(screen.getByText(notice)).toBeTruthy();
-      expect(screen.getByRole('tab', { name: new RegExp(name) })).toBeTruthy();
-    }
+    cleanup();
+    renderRoutes('/interfaces');
+    expect(await screen.findByRole('heading', { name: '接口管理' })).toBeTruthy();
+    expect(screen.getByText('配置驱动的接口生成与发布尚未接入')).toBeTruthy();
+    expect(screen.getByRole('tab', { name: /接口管理/ })).toBeTruthy();
   }, 30_000);
 
   it('restores session-local work tabs after a refresh and drops unknown routes', async () => {
@@ -378,7 +363,7 @@ describe('login flow', () => {
         });
       }
       if (url.startsWith('/api/v1/catalog/products?')) {
-        return jsonResponse(200, { products: [], page: 1, pageSize: 20, total: 0 });
+        return jsonResponse(200, { products: [], suppliers: [], page: 1, pageSize: 20, total: 0 });
       }
       return undefined;
     });
@@ -418,7 +403,7 @@ describe('login flow', () => {
         });
       }
       if (url.startsWith('/api/v1/catalog/products?')) {
-        return jsonResponse(200, { products: [], page: 1, pageSize: 20, total: 0 });
+        return jsonResponse(200, { products: [], suppliers: [], page: 1, pageSize: 20, total: 0 });
       }
       return undefined;
     });
@@ -480,7 +465,7 @@ describe('console mount', () => {
         });
       }
       if (url.startsWith('/api/v1/catalog/products?')) {
-        return jsonResponse(200, { products: [], page: 1, pageSize: 20, total: 0 });
+        return jsonResponse(200, { products: [], suppliers: [], page: 1, pageSize: 20, total: 0 });
       }
       return undefined;
     });

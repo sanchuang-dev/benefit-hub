@@ -10,9 +10,11 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@sanchuang-dev/benefit-api-client": "workspace:*",
     "@sanchuang-dev/benefit-contracts": "workspace:*",
     "@tanstack/react-query": "^5.90.0",
     "antd": "^6.0.0",
+    "dayjs": "^1.11.23",
     "echarts": "^6.1.0",
     "lucide-react": "^0.468.0",
     "react": "^19.2.0",

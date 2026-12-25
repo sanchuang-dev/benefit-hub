@@ -1,27 +1,27 @@
 import { Alert, Button, Card, Descriptions, Input, Space, Tabs, Tag, Typography } from 'antd';
 import { useState } from 'react';
-import { apiRequest, type ApiError } from '../../shared/lib/api-client';
+import { api, type ApiError } from '../../shared/api';
 
 type Kind = 'eligibility' | 'order' | 'voucher';
 type ReadResult = Record<string, unknown> & { provider: string; observedAt: string };
 
 const options: Record<Kind, { title: string; path: string; field: string; label: string; help: string }> = {
   eligibility: {
-    title: 'A/B 购买资格检查',
+    title: '领取资格检查',
     path: '/api/v1/suppliers/yangmao/purchase-check',
     field: 'phone',
     label: '获授权测试手机号',
     help: '只读业务查询；上力 7 天限领的实际范围仍待确认。不保存手机号。',
   },
   order: {
-    title: 'A 领取链接找回',
+    title: '领取链接订单查询',
     path: '/api/v1/suppliers/yangmao/prepaid/orders/query',
     field: 'requestId',
     label: '已存在订单的 requestId',
     help: '只查询已有订单，不创建订单或扣礼包额度。需要真实有效的既有业务单号。',
   },
   voucher: {
-    title: 'C 礼包券查询',
+    title: '公众号礼包券查询',
     path: '/api/v1/suppliers/yangmao/gift-vouchers/query',
     field: 'code',
     label: '已签发礼包券码',
@@ -66,11 +66,13 @@ export function SupplierReadTools() {
     setFailure(null);
     setResult(null);
     try {
-      const payload = await apiRequest<Record<string, ReadResult>>(config.path, {
-        method: 'POST',
-        body: { [config.field]: value },
-      });
-      setResult(payload[kind] ?? null);
+      const payload =
+        kind === 'eligibility'
+          ? await api.checkSupplierPurchase(value)
+          : kind === 'order'
+            ? await api.querySupplierPrepaidOrder(value)
+            : await api.querySupplierGiftVoucher(value);
+      setResult(payload as unknown as ReadResult);
     } catch (error) {
       const e = error as ApiError;
       setFailure(e.message || '查询失败；不能据此推断供应商没有记录');
@@ -91,9 +93,9 @@ export function SupplierReadTools() {
           setFailure(null);
           setResult(null);
         }} items={[
-          { key: 'eligibility', label: 'A/B 资格检查' },
-          { key: 'order', label: 'A 订单查询' },
-          { key: 'voucher', label: 'C 券码查询' },
+          { key: 'eligibility', label: '领取资格检查' },
+          { key: 'order', label: '领取链接订单' },
+          { key: 'voucher', label: '礼包券码查询' },
         ]} />
         <Typography.Text type="secondary">{config.help}</Typography.Text>
         <Space.Compact style={{ width: '100%', maxWidth: 620 }}>

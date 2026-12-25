@@ -104,6 +104,7 @@ apps/
       shared/           # 仅真实跨模块复用的能力
 packages/
   contracts/            # 跨前后端的公共 DTO/Schema，不能含密钥
+  api-client/           # Admin 共享业务 API 方法、响应校验与传输边界
   provider-yangmao/     # 签名、协议、供应商返回的归一化
 docs/
   architecture.md
@@ -125,6 +126,7 @@ compose.yaml
 - **一处真相源**：共享 Zod Schema 推导 TypeScript 类型；不手工维护冲突的 DTO 副本。外部供应商 Schema 与本平台公开 Schema 分离。
 - **Strict TS**：禁用无说明的 `any`；边界数据不信任，须校验；异常不吞掉、不伪造成功。
 - **业务分层**：HTTP 路由只做验证、认证和编排入口；业务服务控制流程；Repository 负责持久化；Adapter 负责上游协议。
+- **Admin 通信边界**：Admin 页面只经 `@sanchuang-dev/benefit-api-client` 与 `apps/admin/src/shared/api.ts` 访问同源 `/api/v1/*`；业务 DTO 从 `packages/contracts` 的 Zod Schema 推导，响应在客户端运行时校验。API 为每个响应设置 `X-Request-Id`（服务端生成），错误响应体保持现有扁平结构不变；客户端将请求编号保留在 `ApiError` 中用于展示和排查。Query 默认不自动重试，只有 `401 + UNAUTHENTICATED` 触发会话失效处理。
 - **稳定契约**：业务请求标识与内部权益编号不依赖供应商流水号。错误使用稳定内部码，另保留可脱敏追踪的供应商错误。
 - **命名与改动**：模块按业务能力命名；一张实施卡对应可独立验证/回退的最小功能切片；PR 走 `feat/* -> dev`。
 - **前端**：用 Ant Design 成熟组件实现表单/表格；URL 参数记录可分享筛选；TanStack Query 管理数据刷新，发券类动作不做“乐观成功”。

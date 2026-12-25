@@ -60,7 +60,7 @@ export function resolvePanelPreference(
   const clean = sanitizePanelPreference(raw);
   const unique = [...new Set(keys)];
   const known = new Set(unique);
-  const order = [...(clean.columnOrder ?? []).filter((key) => known.has(key))];
+  const order = (clean.columnOrder ?? []).filter((key) => known.has(key));
   for (const key of unique) if (!order.includes(key)) order.push(key);
   const knownVisible = clean.visibleKeys?.filter((key) => known.has(key)) ?? unique;
   // Columns introduced after a preference was saved must start visible.

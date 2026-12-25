@@ -26,11 +26,11 @@ import {
   type SaveMappingDraftRequest,
 } from '@sanchuang-dev/benefit-contracts';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ApiError } from '../../shared/lib/api-client';
+import { ApiError } from '../../shared/api';
 import { formatDateTime } from '../../shared/lib/format-date-time';
 import { useUnsavedChangesWarning } from '../../shared/lib/use-unsaved-changes-warning';
-import { MappingContractError } from './api';
 import { useSaveMappingDraftMutation, useValidateMappingDraftMutation, useActivateMappingDraftMutation } from './use-mapping';
+import { fulfillmentModeLabel } from '../../shared/lib/fulfillment-mode';
 
 const { Text } = Typography;
 
@@ -55,7 +55,7 @@ const PROVIDER_OPTIONS = MAPPING_PROVIDERS.map((provider) => ({
 
 const FULFILLMENT_MODE_OPTIONS = FULFILLMENT_MODES.map((mode) => ({
   value: mode,
-  label: mode,
+  label: `${fulfillmentModeLabel(mode)}（${mode}）`,
 }));
 
 const DEDUCTION_UNIT_OPTIONS: { value: DeductionUnit; label: string }[] = [
@@ -74,8 +74,8 @@ const VALIDATION_ISSUE_LABELS: Record<MappingValidationIssue, string> = {
   product_missing: '内部商品不存在或已被删除',
   provider_unsupported: '供应商不在本期支持范围内（当前仅支持 yangmao）',
   product_code_invalid: '上游商品编码格式不正确，需为 1-64 位字母、数字或 . _ -',
-  fulfillment_mode_unsupported: '履约模式不受支持，只能是 A/B/C/D',
-  deduction_unit_mismatch: '扣减单位与履约模式不匹配：A/B/C 使用 pack，D 使用 amount',
+  fulfillment_mode_unsupported: '履约方式不受支持，请重新选择领取或派发方式',
+  deduction_unit_mismatch: '扣减方式与履约方式不匹配，请核对礼包份数或金额单位',
 };
 
 function validationIssueLabel(issue: string): string {
@@ -297,11 +297,11 @@ export function MappingDraftEditor({
             : null;
 
   const applyApiError = (error: unknown) => {
-    if (error instanceof MappingContractError) {
+    if (error instanceof ApiError && error.code === 'INVALID_RESPONSE') {
       setFeedback({
         kind: 'error',
         title: '供应商映射响应不符合共享契约',
-        description: error.message,
+        description: '供应商映射响应不符合共享契约。为避免把异常响应当作有效映射，本次未写入或激活任何内容。',
       });
       return;
     }
@@ -614,7 +614,7 @@ export function MappingDraftEditor({
           <Form.Item
             label="扣减单位"
             name="deductionUnit"
-            extra="A/B/C 对应 pack，D 对应 amount；前端提示不替代服务端本地校验。"
+            extra="领取链接、直充发券、公众号礼包券按份数扣减；金额权益派发按金额扣减。"
             rules={[{ required: true, message: '请选择扣减单位' }]}
           >
             <Select options={DEDUCTION_UNIT_OPTIONS} />
@@ -627,7 +627,7 @@ export function MappingDraftEditor({
             type="warning"
             showIcon
             title="履约模式与扣减单位可能不匹配"
-            description="A/B/C 只能按 pack 扣减，D 只能按 amount 扣减。仍可保存草稿，但服务端本地校验会拒绝该组合。"
+            description="前三种履约方式按礼包份数扣减，金额权益派发按金额扣减。仍可保存草稿，但服务端会拒绝不匹配的组合。"
           />
         ) : null}
 

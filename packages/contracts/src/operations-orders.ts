@@ -24,7 +24,13 @@ import {
   businessSourceSchema,
   orderStatusSchema,
 } from './orders.js';
-import { prepaidGrantSchema } from './prepaid-grant.js';
+import {
+  claimUrlSchema,
+  PREPAID_GRANT_PAYMENT_REFERENCE_PATTERN,
+  PREPAID_GRANT_PHONE_PATTERN,
+  PREPAID_GRANT_REFERENCE_PATTERN,
+  prepaidGrantSchema,
+} from './prepaid-grant.js';
 
 /** Bounded server-side page sizes; the API rejects anything else. */
 export const OPERATIONS_ORDER_PAGE_SIZES = [10, 20, 50] as const;
@@ -162,6 +168,49 @@ export const operationsOrderDetailResponseSchema = z
   .object({ order: operationsOrderDetailSchema })
   .strict();
 export type OperationsOrderDetailResponse = z.infer<typeof operationsOrderDetailResponseSchema>;
+
+/* -------------------------------------------------------------------------- */
+/* Admin-only controlled fulfilment requests                                  */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * These requests are the console's explicit "I understand this may debit the
+ * supplier" confirmations. They mirror the server's existing strict schemas;
+ * no provider, mode, product code, request id or amount is caller-supplied.
+ */
+export const adminPrepaidGrantRequestSchema = z
+  .object({
+    phone: z.string().regex(PREPAID_GRANT_PHONE_PATTERN),
+    refCode: z.string().regex(PREPAID_GRANT_REFERENCE_PATTERN),
+    paymentReference: z.string().regex(PREPAID_GRANT_PAYMENT_REFERENCE_PATTERN),
+    confirmGrant: z.literal(true),
+  })
+  .strict();
+export type AdminPrepaidGrantRequest = z.infer<typeof adminPrepaidGrantRequestSchema>;
+
+export const adminPrepaidRecoverRequestSchema = z.object({}).strict();
+export type AdminPrepaidRecoverRequest = z.infer<typeof adminPrepaidRecoverRequestSchema>;
+
+export const adminDDispatchRequestSchema = z
+  .object({
+    mobile: z.string().regex(/^1[3-9]\d{9}$/),
+    paymentReference: businessOrderNoSchema,
+    confirmDispatch: z.literal(true),
+  })
+  .strict();
+export type AdminDDispatchRequest = z.infer<typeof adminDDispatchRequestSchema>;
+
+export const adminDRecoverRequestSchema = z.object({}).strict();
+export type AdminDRecoverRequest = z.infer<typeof adminDRecoverRequestSchema>;
+
+/** A-mode admin responses reuse the full order detail and may return the H5 link. */
+export const adminPrepaidGrantResponseSchema = z
+  .object({
+    order: operationsOrderDetailSchema,
+    claimUrl: claimUrlSchema.optional(),
+  })
+  .strict();
+export type AdminPrepaidGrantResponse = z.infer<typeof adminPrepaidGrantResponseSchema>;
 
 /** Stable machine-readable error codes for the operator order surface. */
 export const OPERATIONS_ORDER_ERROR_CODES = [

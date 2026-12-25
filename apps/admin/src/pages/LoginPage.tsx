@@ -2,7 +2,7 @@ import { Alert, Button, Card, Form, Input, Typography } from 'antd';
 import { LockKeyhole, UserRound } from 'lucide-react';
 import { useState } from 'react';
 import { Navigate, useLocation, useNavigate } from 'react-router';
-import { ApiError } from '../shared/lib/api-client';
+import { ApiError } from '../shared/api';
 import { useLoginMutation, useSessionQuery } from '../features/auth/use-auth';
 import './LoginPage.css';
 

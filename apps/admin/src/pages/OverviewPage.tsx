@@ -16,6 +16,7 @@ import { ArrowRight, RefreshCw } from 'lucide-react';
 import { Link, useNavigate } from 'react-router';
 import type { OperationsOverviewDto, OverviewWindow } from '@sanchuang-dev/benefit-contracts';
 import { useSessionQuery } from '../features/auth/use-auth';
+import { PageHeader } from '../components/PageHeader';
 import {
   DailyTrendChart,
   HourlyBarChart,
@@ -30,11 +31,11 @@ import {
   deriveRisks,
 } from '../features/overview/risks';
 import { useOverviewQuery } from '../features/overview/use-overview';
-import { ApiError } from '../shared/lib/api-client';
+import { ApiError } from '../shared/api';
 import { formatDateTime } from '../shared/lib/format-date-time';
 import './OverviewPage.css';
 
-const { Title, Paragraph, Text } = Typography;
+const { Text } = Typography;
 
 const WINDOW_OPTIONS: Array<{ label: string; value: OverviewWindow }> = [
   { label: '今日', value: 'today' },
@@ -323,32 +324,35 @@ export function OverviewPage() {
 
   return (
     <div className="page">
-      <header className="page-header overview-header">
-        <div className="overview-header-text">
-          <Title level={2}>总览</Title>
-          <Paragraph type="secondary">
+      <PageHeader
+        className="overview-header"
+        title="总览"
+        description={
+          <>
             欢迎，{admin?.displayName ?? '运营人员'}。{WINDOW_LABEL[window]}业务与风险概览
             {overview ? ` · 数据截至 ${formatDateTime(overview.asOf)}` : ''}
-          </Paragraph>
-        </div>
-        <div className="overview-header-actions">
-          <Segmented
-            value={window}
-            onChange={(value) => setWindow(value as OverviewWindow)}
-            options={WINDOW_OPTIONS}
-            aria-label="统计时间窗口"
-          />
-          <Button
-            icon={<RefreshCw size={14} />}
-            loading={overviewQuery.isFetching}
-            onClick={() => {
-              void overviewQuery.refetch();
-            }}
-          >
-            刷新
-          </Button>
-        </div>
-      </header>
+          </>
+        }
+        extra={
+          <div className="overview-header-actions">
+            <Segmented
+              value={window}
+              onChange={(value) => setWindow(value as OverviewWindow)}
+              options={WINDOW_OPTIONS}
+              aria-label="统计时间窗口"
+            />
+            <Button
+              icon={<RefreshCw size={14} />}
+              loading={overviewQuery.isFetching}
+              onClick={() => {
+                void overviewQuery.refetch();
+              }}
+            >
+              刷新
+            </Button>
+          </div>
+        }
+      />
 
       {copy ? (
         <Alert

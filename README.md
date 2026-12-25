@@ -76,6 +76,21 @@ pnpm admin-cli list
 
 改完代码后的质量门禁仍是 `pnpm check`（lint + typecheck + build + 全量 Vitest，含 Docker/CI 用到的构建）；`pnpm dev` 只用于人工联调，不能替代验收证据。
 
+### 本地真实数据模式（单命令，低耦合）
+
+为了避免把“真实数据模式”逻辑耦合进业务代码，仓库提供独立启动脚本：
+
+```bash
+cp scripts/dev-real.env.example .env.real.local
+# 编辑 .env.real.local，填入真实上力只读凭证
+pnpm dev:real
+```
+
+- `pnpm dev:real` 只做启动前置校验 + 注入环境变量，然后复用原有 `pnpm dev`。
+- 默认强制 `BENEFIT_A/B/D_LIVE_WRITE_ENABLED=false`；若你主动开启真实扣额写操作，必须显式增加确认：
+  `BENEFIT_REAL_MODE_CONFIRM=I_UNDERSTAND_LIVE_WRITES`。
+- 可通过 `BENEFIT_REAL_ENV_FILE=/abs/path/to/real.env pnpm dev:real` 指定非默认配置文件路径。
+
 ## 2026-10-24 历史快照（以下不代表 2026-10-27 当前实现）
 
 - **已运行**：dev 具备 Node/Hono 与 React/Ant Design 基础占位页、pnpm workspace/lockfile、Docker CI/CD。原型公网入口为 https://benefit.proto.3cgroup.cn/admin/（根路径 302 到此后台前缀），健康检查返回 service=benefit-hub。

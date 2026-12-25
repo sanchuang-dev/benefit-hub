@@ -261,3 +261,111 @@
     padding-inline: 12px;
   }
 }
+
+/*
+ * Shared PageHeader / PageInfoHelp contract (adopted from the web-stack-starter
+ * design baseline, 2026-12-25). Page-specific header classes may add layout
+ * tweaks, but title/description/actions/help geometry lives here.
+ */
+.page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  background: var(--admin-surface, #ffffff);
+  border-bottom: 1px solid var(--admin-line, #e8eaed);
+}
+
+.page-header::after {
+  background: var(--admin-canvas, #f5f6f8);
+}
+
+.page-header-main {
+  min-width: 0;
+}
+
+.page-header-title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+.page-header-description {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+}
+
+.page-header .page-header-title h2 {
+  margin: 0 !important;
+  font-size: 18px !important;
+  line-height: 1.4 !important;
+}
+
+.page-header-extra {
+  flex: 0 0 auto;
+  align-items: center;
+}
+
+.page-info-trigger.ant-btn {
+  color: var(--admin-muted, #64748b);
+  border-radius: 50%;
+  font-size: 15px;
+}
+
+.page-info-trigger.ant-btn:hover,
+.page-info-trigger.ant-btn:focus-visible {
+  color: var(--admin-primary, #2563eb);
+  background: var(--admin-selected, #eaf2ff);
+}
+
+.page-info-tooltip-content {
+  max-height: min(60vh, 440px);
+  overflow-y: auto;
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.page-info-tooltip-entry + .page-info-tooltip-entry {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+.page-info-tooltip-description {
+  margin-top: 3px;
+}
+
+.page-info-tooltip-content .ant-typography {
+  color: inherit;
+}
+
+.page-info-tooltip-description p {
+  margin: 2px 0;
+}
+
+.page-header-with-subnav {
+  padding-bottom: 0;
+  gap: 4px 16px;
+}
+
+.page-header-subnav {
+  flex: 1 0 100%;
+  min-width: 0;
+  margin-top: 2px;
+}
+
+.page-header-subnav .ant-tabs-nav {
+  margin-bottom: 0;
+}
+
+.page-header-subnav .ant-tabs-nav::before {
+  border-bottom: 0;
+}
+
+.page-header-subnav .ant-tabs-content-holder,
+.page-header-subnav .ant-tabs-body-holder {
+  display: none;
+}

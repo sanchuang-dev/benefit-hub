@@ -16,7 +16,8 @@ import {
 } from 'antd';
 import { useEffect, useState } from 'react';
 import './ProductEditorDrawer.css';
-import { ApiError } from '../../shared/lib/api-client';
+import { ApiError } from '../../shared/api';
+import { fieldErrorsFor } from '../../shared/feedback';
 import { formatDateTime } from '../../shared/lib/format-date-time';
 import { useUnsavedChangesWarning } from '../../shared/lib/use-unsaved-changes-warning';
 import { MappingPanel } from '../mapping/MappingPanel';
@@ -158,10 +159,7 @@ export function ProductEditorDrawer({ state, canWrite, onClose }: ProductEditorD
     }
     setFormError({ message: error.message, code: error.code });
 
-    const fieldErrors = (error.fields ?? []).flatMap((field) => {
-      const name = SERVER_FIELD_TO_FORM[field];
-      return name ? [{ name, errors: ['未通过服务端校验'] }] : [];
-    });
+    const fieldErrors = fieldErrorsFor(error, SERVER_FIELD_TO_FORM);
     if (fieldErrors.length > 0) form.setFields(fieldErrors);
 
     if (error.code === 'PRODUCT_VERSION_CONFLICT' && productId) {

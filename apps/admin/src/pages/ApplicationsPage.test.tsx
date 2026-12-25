@@ -91,7 +91,22 @@ function configured(
 }
 
 function productListResponse(products: CatalogProduct[]): Response {
-  return jsonResponse(200, { products, page: 1, pageSize: 10, total: products.length });
+  return jsonResponse(200, {
+    products: products.map((product) => ({
+      ...product,
+      mapping: {
+        state: 'none',
+        provider: null,
+        productCode: null,
+        fulfillmentMode: null,
+        versionNumber: null,
+      },
+    })),
+    suppliers: [],
+    page: 1,
+    pageSize: 10,
+    total: products.length,
+  });
 }
 
 function detailResponse(
@@ -170,16 +185,16 @@ describe('downstream application list', () => {
     expect(screen.getByText('2 个')).toBeTruthy();
     expect(screen.getByText('未签发有效凭证')).toBeTruthy();
     expect(screen.getByText('已停用 · 机器调用被拒')).toBeTruthy();
-    expect(
-      screen.getByText('运行时授权已生效：应用启停、凭证状态与商品授权都会约束真实机器调用。'),
-    ).toBeTruthy();
+    expect(screen.getByText('运行时会校验应用启停、凭证状态和商品授权。')).toBeTruthy();
     expect(screen.queryByText('运行时鉴权未接入')).toBeNull();
 
-    // The create action shares the filter row instead of occupying its own row.
+    // The create action lives in the shared DataPanel toolbar instead of a second row.
     const createButton = findButtonText('登记应用');
-    expect(document.querySelector('.applications-toolbar-row')?.contains(createButton)).toBe(true);
+    expect(document.querySelector('.data-panel-toolbar-row')?.contains(createButton)).toBe(true);
 
-    fireEvent.change(screen.getByLabelText('关键词'), { target: { value: '本地' } });
+    fireEvent.change(screen.getByRole('textbox', { name: '关键词' }), {
+      target: { value: '本地' },
+    });
     fireEvent.click(findButtonText('查询'));
     await waitFor(() =>
       expect(listRequests.some((params) => params.get('keyword') === '本地')).toBe(true),
@@ -189,7 +204,7 @@ describe('downstream application list', () => {
 
     fireEvent.click(findButtonText('重置'));
     await screen.findByText('卡博士');
-    fireEvent.mouseDown(screen.getByLabelText('配置状态'));
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: '配置状态' }));
     fireEvent.click(await screen.findByTitle('已停用'));
     fireEvent.click(findButtonText('查询'));
 

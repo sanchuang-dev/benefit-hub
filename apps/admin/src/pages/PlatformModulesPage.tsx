@@ -1,6 +1,7 @@
 import { Alert, Card, Descriptions, Space, Tag, Typography } from 'antd';
+import { PageHeader } from '../components/PageHeader';
 
-const { Title, Paragraph, Text } = Typography;
+const { Text } = Typography;
 
 /**
  * First-level product destinations.
@@ -14,7 +15,7 @@ const modules = {
     title: '供应商管理',
     description: '供货方档案、接入能力、供货关系、成本与额度来源。',
     status: '供应商接入与商品目录',
-    evidence: '已接入上力供应商档案与 D 商品目录查询，支持服务端加密保存接入凭证。',
+    evidence: '已接入上力供应商档案与商品目录查询，支持服务端加密保存接入凭证。',
     next: '后续由服务端提供供应商档案、接入状态、受控能力与来源记录；不凭页面推断实际余额或成本。',
   },
   values: {
@@ -40,10 +41,7 @@ export function PlatformModulesPage({ module }: { module: PlatformModule }) {
 
   return (
     <div className="page">
-      <header className="page-header">
-        <Title level={2}>{info.title}</Title>
-        <Paragraph type="secondary">{info.description}</Paragraph>
-      </header>
+      <PageHeader title={info.title} description={info.description} />
 
       <Space orientation="vertical" size={16} className="page-stack">
         <Alert

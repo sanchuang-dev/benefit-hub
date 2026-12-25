@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import type { OperationsOverviewDto, OverviewWindow } from '@sanchuang-dev/benefit-contracts';
-import type { ApiError } from '../../shared/lib/api-client';
+import type { ApiError } from '../../shared/api';
 import { fetchOverview } from './api';
 
 export const overviewQueryKeys = {
@@ -16,7 +16,7 @@ export const overviewQueryKeys = {
 export function useOverviewQuery(window: OverviewWindow) {
   return useQuery<OperationsOverviewDto, ApiError>({
     queryKey: overviewQueryKeys.window(window),
-    queryFn: () => fetchOverview(window),
+    queryFn: ({ signal }) => fetchOverview(window, signal),
     placeholderData: keepPreviousData,
     staleTime: 30_000,
     retry: false,

@@ -154,7 +154,9 @@ describe('platform order list', () => {
     fireEvent.click(findButtonText('刷新'));
     await waitFor(() => expect(listCalls(fetchMock).length).toBeGreaterThan(requestsBeforeRefresh));
 
-    fireEvent.change(screen.getByLabelText('业务来源'), { target: { value: 'LOCAL-LIFE' } });
+    fireEvent.change(screen.getByRole('textbox', { name: '业务来源' }), {
+      target: { value: 'LOCAL-LIFE' },
+    });
     fireEvent.click(findButtonText('查询'));
 
     await waitFor(() =>
@@ -166,11 +168,12 @@ describe('platform order list', () => {
     fireEvent.click(findButtonText('重置'));
     await screen.findByText('CD-2002');
 
-    fireEvent.mouseDown(screen.getByLabelText('平台状态'));
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: '平台状态' }));
     fireEvent.click(await screen.findByTitle('已完成'));
     fireEvent.click(findButtonText('查询'));
 
     await waitFor(() => expect(listCalls(fetchMock).at(-1)?.get('status')).toBe('completed'));
+    expect(listCalls(fetchMock).at(-1)?.get('businessSource')).toBeNull();
     await waitFor(() => expect(screen.queryByText('LO-1001')).toBeNull());
     expect(screen.getByText('CD-2002')).toBeTruthy();
 
@@ -190,7 +193,9 @@ describe('platform order list', () => {
 
     expect(await screen.findByText(/平台还没有订单/, undefined, { timeout: 5000 })).toBeTruthy();
 
-    fireEvent.change(screen.getByLabelText('业务订单号'), { target: { value: 'NOT-FOUND' } });
+    fireEvent.change(screen.getByRole('textbox', { name: '业务订单号' }), {
+      target: { value: 'NOT-FOUND' },
+    });
     fireEvent.click(findButtonText('查询'));
 
     expect(await screen.findByText('没有符合条件的订单')).toBeTruthy();
@@ -292,7 +297,7 @@ describe('platform order detail drawer', () => {
     expect(within(drawer).getByText(/当前名称，不是下单时的历史快照/)).toBeTruthy();
     expect(within(drawer).getByText('上力（yangmao）')).toBeTruthy();
     expect(within(drawer).getByText('YM-TRAVEL-B')).toBeTruthy();
-    expect(within(drawer).getByText('上力（yangmao）模式 B')).toBeTruthy();
+    expect(within(drawer).getByText('上力（yangmao） · 直充发券')).toBeTruthy();
     expect(within(drawer).getByText(/下单时冻结的不可变映射快照/)).toBeTruthy();
     expect(within(drawer).getByText('状态查询')).toBeTruthy();
     expect(within(drawer).getByText('供应商已受理')).toBeTruthy();
@@ -374,13 +379,13 @@ describe('platform order detail drawer', () => {
     fireEvent.click(findButtonText('查看'));
 
     const drawer = await screen.findByRole('dialog');
-    expect(await within(drawer).findByText('上力 A 预充值下单')).toBeTruthy();
+    expect(await within(drawer).findByText('上力 · 领取链接发放')).toBeTruthy();
     expect(within(drawer).getByRole('button', { name: '管理员真实下单一次' })).toBeTruthy();
-    expect(within(drawer).queryByRole('button', { name: /恢复原领取链接/ })).toBeNull();
+    expect(within(drawer).queryByRole('button', { name: /查回原领取链接/ })).toBeNull();
     expect(writeCalls(fetchMock)).toEqual([]);
 
     fireEvent.click(within(drawer).getByRole('button', { name: '管理员真实下单一次' }));
-    expect(await screen.findByText('确认上力 A 真实下单')).toBeTruthy();
+    expect(await screen.findByText('确认真实下单（领取链接发放）')).toBeTruthy();
     expect(writeCalls(fetchMock)).toEqual([]);
 
     fireEvent.change(screen.getByPlaceholderText('请输入本次真实验收收件手机号'), {
@@ -405,10 +410,10 @@ describe('platform order detail drawer', () => {
     await waitFor(() =>
       expect(within(drawer).queryByRole('button', { name: '管理员真实下单一次' })).toBeNull(),
     );
-    expect(await within(drawer).findByRole('button', { name: /恢复原领取链接/ })).toBeTruthy();
+    expect(await within(drawer).findByRole('button', { name: /查回原领取链接/ })).toBeTruthy();
     expect(within(drawer).getByText(claimUrl)).toBeTruthy();
 
-    fireEvent.click(within(drawer).getByRole('button', { name: /恢复原领取链接/ }));
+    fireEvent.click(within(drawer).getByRole('button', { name: /查回原领取链接/ }));
     await waitFor(() => expect(recoverCalls).toBe(1));
     expect(within(drawer).getByText(claimUrl)).toBeTruthy();
 
@@ -463,7 +468,7 @@ describe('platform order detail drawer', () => {
     fireEvent.click(findButtonText('查看'));
 
     const drawer = await screen.findByRole('dialog');
-    expect(await within(drawer).findByText('上力 A 预充值下单')).toBeTruthy();
+    expect(await within(drawer).findByText('上力 · 领取链接发放')).toBeTruthy();
     expect(within(drawer).getByText('上力已受理（待用户领取）')).toBeTruthy();
     expect(within(drawer).getByText('bhA0123456789abcdef')).toBeTruthy();
     expect(within(drawer).getByText('PKG-FICTIONAL-1')).toBeTruthy();
@@ -523,7 +528,7 @@ describe('platform order detail drawer', () => {
     fireEvent.click(findButtonText('查看'));
 
     const drawer = await screen.findByRole('dialog');
-    expect(await within(drawer).findByText('上力 C 公众号礼包券')).toBeTruthy();
+    expect(await within(drawer).findByText('上力 · 公众号礼包券')).toBeTruthy();
     expect(within(drawer).getByText('上力已签发（待用户领取）')).toBeTruthy();
     expect(within(drawer).getByText('bhC0123456789abcdef')).toBeTruthy();
     // Both the issuance pack count and the vendor-reported total are 3.
@@ -593,7 +598,7 @@ describe('platform order detail drawer', () => {
     expect(screen.getByText('PKG-B-FICTIONAL-1')).toBeTruthy();
     expect(writeCalls(fetchMock)).toEqual([]);
     fireEvent.click(screen.getByRole('button', { name: /管理员受控补发/ }));
-    expect(await screen.findByText('确认 B 模式原单受控补发')).toBeTruthy();
+    expect(await screen.findByText('确认直充发券原单补发')).toBeTruthy();
     // Opening the dialog is not a supplier write.
     expect(writeCalls(fetchMock)).toEqual([]);
     fireEvent.change(screen.getByPlaceholderText('需与原订单完全一致'), {
@@ -638,7 +643,7 @@ describe('platform order detail drawer', () => {
     renderRoutes('/fulfillment');
     expect(await screen.findByText('LO-1001', undefined, { timeout: 5000 })).toBeTruthy();
     fireEvent.click(findButtonText('查看'));
-    expect(await screen.findByText('上力 B · 纯腾讯出行礼包直充')).toBeTruthy();
+    expect(await screen.findByText('上力 · 直充发券')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /管理员受控补发/ })).toBeNull();
     expect(writeCalls(fetchMock)).toEqual([]);
   });
@@ -712,13 +717,13 @@ describe('platform order detail drawer', () => {
     fireEvent.click(findButtonText('查看'));
 
     const drawer = await screen.findByRole('dialog');
-    expect(await within(drawer).findByText('上力 D · 权益商品派发')).toBeTruthy();
+    expect(await within(drawer).findByText('上力 · 金额权益派发')).toBeTruthy();
     expect(within(drawer).getByRole('button', { name: '管理员真实派发一次' })).toBeTruthy();
     expect(within(drawer).queryByRole('button', { name: /查原单/ })).toBeNull();
     expect(writeCalls(fetchMock)).toEqual([]);
 
     fireEvent.click(within(drawer).getByRole('button', { name: '管理员真实派发一次' }));
-    expect(await screen.findByText('确认上力 D 真实派发')).toBeTruthy();
+    expect(await screen.findByText('确认真实派发（金额权益）')).toBeTruthy();
     expect(writeCalls(fetchMock)).toEqual([]);
 
     fireEvent.change(screen.getByPlaceholderText('请输入本次真实验收收件手机号'), {
@@ -804,7 +809,7 @@ describe('platform order detail drawer', () => {
     fireEvent.click(findButtonText('查看'));
 
     const drawer = await screen.findByRole('dialog');
-    expect(await within(drawer).findByText('上力 D · 权益商品派发')).toBeTruthy();
+    expect(await within(drawer).findByText('上力 · 金额权益派发')).toBeTruthy();
     expect(within(drawer).getByText('供应商已受理，继续核实履约状态')).toBeTruthy();
     expect(within(drawer).getAllByText('D-UPSTREAM-FICTIONAL-1').length).toBeGreaterThanOrEqual(2);
     expect(within(drawer).getByText('RECEIVE')).toBeTruthy();

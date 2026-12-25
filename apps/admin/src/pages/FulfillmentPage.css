@@ -10,6 +10,16 @@
   gap: 12px 16px;
 }
 
+.fulfillment-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.fulfillment-guidance-popover .ant-popover-inner {
+  max-width: 360px;
+}
+
 .fulfillment-surface {
   overflow: hidden;
   background: #fff;

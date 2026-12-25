@@ -1,6 +1,6 @@
 import { Button, Result, Spin } from 'antd';
 import { Navigate } from 'react-router';
-import { ApiError } from '../shared/lib/api-client';
+import { isSessionExpired } from '../shared/api';
 import { useSessionQuery } from '../features/auth/use-auth';
 import { AppShell } from './shell/AppShell';
 
@@ -20,7 +20,7 @@ export function ProtectedLayout() {
   }
 
   if (session.isError) {
-    if (session.error instanceof ApiError && session.error.status === 401) {
+    if (isSessionExpired(session.error)) {
       return (
         <Navigate
           to="/login"
