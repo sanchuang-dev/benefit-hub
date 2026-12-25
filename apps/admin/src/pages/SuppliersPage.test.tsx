@@ -30,10 +30,10 @@ function stubFetch(catalog: Response, detail?: Response) {
       return respond(200, { admin: ADMIN, session: { expiresAt: Date.now() + 3_600_000 } });
     }
     if (url === '/api/v1/suppliers') {
-      return respond(200, { suppliers: [{ key: 'yangmao', name: '上力', catalogRead: { supported: true, configured: catalog.status !== 503 } }] });
+      return respond(200, { suppliers: [{ key: 'yangmao', name: '上力', catalogRead: { supported: true, configured: catalog.status !== 503, source: 'database', locked: false, canEdit: true } }] });
     }
     if (url === '/api/v1/suppliers/yangmao') {
-      return respond(200, { supplier: { key: 'yangmao', name: '上力', catalogRead: { supported: true, configured: catalog.status !== 503 } } });
+      return respond(200, { supplier: { key: 'yangmao', name: '上力', catalogRead: { supported: true, configured: catalog.status !== 503, source: 'database', locked: false, canEdit: true } } });
     }
     if (url === '/api/v1/system/status') {
       return respond(200, {
@@ -78,7 +78,7 @@ describe('Yangmao supplier management', () => {
     vi.stubGlobal('fetch', fetchMock);
 
     renderRoutes('/suppliers');
-    expect(await screen.findByRole('heading', { name: '供应商管理' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: '供应商工作台' })).toBeTruthy();
     // The list panel shows only server-owned registry facts: identity, the
     // catalogue-read capability flag and the credential-configured flag.
     expect(await screen.findByText('上力')).toBeTruthy();
@@ -86,10 +86,11 @@ describe('Yangmao supplier management', () => {
     expect(screen.getByRole('columnheader', { name: '目录读取能力' })).toBeTruthy();
     expect(screen.getByRole('columnheader', { name: '目录凭证' })).toBeTruthy();
     expect(screen.getByText('已配置')).toBeTruthy();
-    fireEvent.click(await screen.findByRole('button', { name: '查看供应商' }));
+    fireEvent.click(await screen.findByRole('button', { name: '进入工作台' }));
     expect(await screen.findByRole('heading', { name: '上力' })).toBeTruthy();
-    // The overview only reads safe registration metadata; opening the catalogue triggers the signed GET.
-    fireEvent.click(screen.getByRole('tab', { name: '供货商品' }));
+    // The overview only reads safe registration metadata; the catalogue panel
+    // reads the signed snapshot directly.
+    expect(await screen.findByText('目录凭证已配置')).toBeTruthy();
     expect(await screen.findByText('FIXTURE-A')).toBeTruthy();
     expect(screen.getByText('¥12.34')).toBeTruthy();
 
@@ -130,13 +131,12 @@ describe('Yangmao supplier management', () => {
     expect(header).not.toBeNull();
     expect(within(header).getByText('Provider: yangmao')).toBeTruthy();
     expect(await within(header).findByText('目录凭证已配置')).toBeTruthy();
-    expect(within(header).getByText('尚未执行目录验证')).toBeTruthy();
-    expect(within(header).getByText('接入配置、商品目录与供货信息。')).toBeTruthy();
+    expect(within(header).getByText('配置通过后直接看供货商品列表；联调按需在弹窗完成。')).toBeTruthy();
     expect(within(header).queryByRole('button', { name: '页面说明' })).toBeNull();
 
     fireEvent.click(within(breadcrumb).getByRole('link', { name: '供应商管理' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/suppliers'));
-    expect(await screen.findByRole('heading', { name: '供应商管理' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: '供应商工作台' })).toBeTruthy();
   }, 45_000);
 
   it('does not pretend a missing server-side supplier configuration is an empty list', async () => {
@@ -150,10 +150,9 @@ describe('Yangmao supplier management', () => {
 
     renderRoutes('/suppliers/yangmao');
     expect(await screen.findByRole('heading', { name: '上力' })).toBeTruthy();
-    expect(await screen.findByText('服务器未配置上力只读凭证')).toBeTruthy();
     expect(screen.queryByText('共 0 条')).toBeNull();
-    fireEvent.click(screen.getByRole('tab', { name: '供货商品' }));
-    expect(await screen.findByText('尚未配置上力只读凭证')).toBeTruthy();
+    expect(await screen.findByText('目录读取凭证未配置')).toBeTruthy();
+    expect(await screen.findByText('先完成接入配置，再验证目录读取。')).toBeTruthy();
     const header = screen.getByRole('heading', { name: '上力' })
       .closest('.page-header') as HTMLElement;
     expect(await within(header).findByText('目录凭证待配置')).toBeTruthy();
@@ -166,7 +165,15 @@ describe('Yangmao supplier management', () => {
       const method = init?.method ?? 'GET';
       calls.push({ url, method, body: init?.body });
       if (url === '/api/v1/auth/session') return respond(200, { admin: ADMIN, session: { expiresAt: Date.now() + 3_600_000 } });
-      if (url === '/api/v1/suppliers/yangmao') return respond(200, { supplier: { key: 'yangmao', name: '上力', catalogRead: { supported: true, configured: true } } });
+      if (url === '/api/v1/suppliers/yangmao') return respond(200, { supplier: { key: 'yangmao', name: '上力', catalogRead: { supported: true, configured: true, source: 'database', locked: false, canEdit: true } } });
+      if (url === '/api/v1/catalog/supplier-products') {
+        return respond(200, {
+          provider: 'yangmao',
+          currency: 'CNY',
+          observedAt: '2026-10-29T00:00:00Z',
+          products: [],
+        });
+      }
       if (url === '/api/v1/auth/csrf') return respond(200, { csrfToken: 'fixture-csrf' });
       if (url === '/api/v1/suppliers/yangmao/purchase-check' && method === 'POST') {
         return respond(200, { eligibility: {
@@ -178,7 +185,9 @@ describe('Yangmao supplier management', () => {
     }));
     renderRoutes('/suppliers/yangmao');
     expect(await screen.findByRole('heading', { name: '上力' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('tab', { name: '只读联调' }));
+    expect(await screen.findByText('目录凭证已配置')).toBeTruthy();
+    await screen.findByRole('region', { name: '供应商商品列表' });
+    fireEvent.click(await screen.findByRole('button', { name: /打开联调弹窗/ }));
     const field = await screen.findByRole('textbox', { name: '获授权测试手机号' });
     fireEvent.change(field, { target: { value: '13800138000' } });
     fireEvent.click(screen.getByRole('button', { name: '真实查询' }));
@@ -194,7 +203,7 @@ describe('supplier registry panel', () => {
   const YANGMAO = {
     key: 'yangmao',
     name: '上力',
-    catalogRead: { supported: true, configured: true },
+    catalogRead: { supported: true, configured: true, source: 'database', locked: false, canEdit: true },
   };
 
   function session() {
@@ -209,12 +218,14 @@ describe('supplier registry panel', () => {
     });
 
     const { router } = renderRoutes('/suppliers');
-    expect(await screen.findByRole('heading', { name: '供应商管理' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: '供应商工作台' })).toBeTruthy();
     expect(await screen.findByText('上力')).toBeTruthy();
 
     // A keyword nobody matches is a filtered empty state, not an empty
     // registry and not a request failure.
-    fireEvent.change(screen.getByLabelText('关键词'), { target: { value: '不存在' } });
+    fireEvent.change(screen.getByRole('textbox', { name: '关键词' }), {
+      target: { value: '不存在' },
+    });
     fireEvent.click(findButtonText('查询'));
 
     expect(await screen.findByText('没有符合条件的供应商')).toBeTruthy();
@@ -229,7 +240,7 @@ describe('supplier registry panel', () => {
 
     // Credential-status filter: the only supplier is configured, so choosing
     // 待配置 empties the result set again.
-    fireEvent.mouseDown(screen.getByLabelText('接入状态'));
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: '接入状态' }));
     fireEvent.click(await screen.findByTitle('凭证待配置'));
     fireEvent.click(findButtonText('查询'));
     await waitFor(() => expect(router.state.location.search).toContain('status=unconfigured'));
@@ -247,7 +258,7 @@ describe('supplier registry panel', () => {
     // This is exactly what the browser restores when the operator refreshes.
     renderRoutes('/suppliers?status=unconfigured');
 
-    expect(await screen.findByRole('heading', { name: '供应商管理' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: '供应商工作台' })).toBeTruthy();
     expect(await screen.findByText('没有符合条件的供应商')).toBeTruthy();
     // The select shows the restored value, not the default 全部状态.
     expect(screen.getByText('凭证待配置')).toBeTruthy();
@@ -268,7 +279,9 @@ describe('supplier registry panel', () => {
     fireEvent.click(findButtonText('刷新'));
     expect(await screen.findByText('上力', undefined, { timeout: 50_000 })).toBeTruthy();
 
-    fireEvent.change(screen.getByLabelText('关键词'), { target: { value: '不存在' } });
+    fireEvent.change(screen.getByRole('textbox', { name: '关键词' }), {
+      target: { value: '不存在' },
+    });
     fireEvent.click(findButtonText('查询'));
     expect(await screen.findByText('没有符合条件的供应商')).toBeTruthy();
     expect(screen.queryByText('尚无已登记供应商')).toBeNull();

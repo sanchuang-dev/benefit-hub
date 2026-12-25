@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ApiError } from '../../shared/lib/api-client';
+import { ApiError } from '../../shared/api';
 import {
   createProduct,
   fetchProduct,
@@ -29,7 +29,7 @@ export const catalogQueryKeys = {
 export function useProductsQuery(params: ProductListParams) {
   return useQuery<ProductListResponse, ApiError>({
     queryKey: catalogQueryKeys.list(params),
-    queryFn: () => fetchProducts(params),
+    queryFn: ({ signal }) => fetchProducts(params, signal),
     // Paging and filtering should not flash the previous empty table away.
     placeholderData: keepPreviousData,
     retry: false,
@@ -43,9 +43,9 @@ export function useProductsQuery(params: ProductListParams) {
 export function useProductQuery(id: string | undefined) {
   return useQuery<CatalogProduct, ApiError>({
     queryKey: catalogQueryKeys.detail(id ?? ''),
-    queryFn: () => {
+    queryFn: ({ signal }) => {
       if (!id) throw new Error('商品 ID 缺失');
-      return fetchProduct(id);
+      return fetchProduct(id, signal);
     },
     enabled: Boolean(id),
     // Every drawer open must see the current version, not a 15s-old cache entry.
@@ -62,7 +62,7 @@ export function useProductQuery(id: string | undefined) {
 export function useSupplierProductsQuery(options: { enabled?: boolean } = {}) {
   return useQuery<SupplierCatalogResponse, ApiError>({
     queryKey: catalogQueryKeys.supplierRoot,
-    queryFn: fetchSupplierProducts,
+    queryFn: ({ signal }) => fetchSupplierProducts(signal),
     enabled: options.enabled ?? true,
     retry: false,
   });
@@ -72,9 +72,9 @@ export function useSupplierProductsQuery(options: { enabled?: boolean } = {}) {
 export function useSupplierProductQuery(productCode: string | null) {
   return useQuery<SupplierProductDetail, ApiError>({
     queryKey: catalogQueryKeys.supplierDetail(productCode ?? ''),
-    queryFn: () => {
+    queryFn: ({ signal }) => {
       if (!productCode) throw new Error('供应商商品编码缺失');
-      return fetchSupplierProduct(productCode);
+      return fetchSupplierProduct(productCode, signal);
     },
     enabled: Boolean(productCode),
     // A drawer open must show the current snapshot rather than a stale name.

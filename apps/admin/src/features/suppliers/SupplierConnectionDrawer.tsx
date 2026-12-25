@@ -1,5 +1,6 @@
 import { Alert, Button, Drawer, Form, Input, Space, Typography, App as AntdApp } from 'antd';
 import { useEffect } from 'react';
+import { useSubmitGuard } from '../../shared/feedback';
 import {
   useConnectionEditorQuery,
   useConnectionSave,
@@ -24,9 +25,11 @@ export function SupplierConnectionDrawer({
   const [form] = Form.useForm<EditorFields>();
   const query = useConnectionEditorQuery(open);
   const save = useConnectionSave();
+  const submission = useSubmitGuard();
   const { message } = AntdApp.useApp();
   const connection = query.data?.connection;
   const mustEnterCredentials = connection?.source !== 'database';
+  const pending = save.isPending || submission.pending;
 
   useEffect(() => {
     if (!open || !connection) return;
@@ -67,7 +70,7 @@ export function SupplierConnectionDrawer({
           <Button onClick={onClose}>取消</Button>
           <Button
             type="primary"
-            loading={save.isPending}
+            loading={pending}
             disabled={!connection?.canSave}
             onClick={() => void form.submit()}
           >
@@ -91,7 +94,7 @@ export function SupplierConnectionDrawer({
       <Form<EditorFields>
         form={form}
         layout="vertical"
-        onFinish={(values) => void submit(values)}
+        onFinish={(values) => void submission.run(() => submit(values))}
         autoComplete="off"
       >
         <Form.Item

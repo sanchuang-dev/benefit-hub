@@ -43,6 +43,7 @@ BENEFIT_ORDER_CLIENTS_JSON='{"legacy-source":"<token>"}'
 ## 2. 端点
 
 Base path：`/api/v1/business/orders`。所有响应都是 JSON 且带 `Cache-Control: no-store`。
+每个 API 响应（包括错误与 404）另带服务端生成的 `X-Request-Id` 响应头，仅用于日志与支持关联；它不改变下面的错误响应体结构。Admin 控制台会在错误提示中显示该请求编号。
 
 | 方法 | 路径 | 语义 |
 | --- | --- | --- |

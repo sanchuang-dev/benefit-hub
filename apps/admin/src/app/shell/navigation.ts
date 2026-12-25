@@ -5,6 +5,7 @@ import { SETTINGS_SECTIONS } from '../../features/settings/sections';
 export interface NavPage {
   readonly key: string;
   readonly label: string;
+  readonly hiddenInMenu?: boolean;
 }
 
 export interface NavGroup {
@@ -25,10 +26,7 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     key: 'rights',
     label: '权益中心',
     icon: Package,
-    pages: [
-      { key: '/catalog', label: '权益商品' },
-      { key: '/value-rules', label: '价值换算' },
-    ],
+    pages: [{ key: '/catalog', label: '权益商品' }],
   },
   {
     key: 'supply',
@@ -45,16 +43,13 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     key: 'open-platform',
     label: '开放平台',
     icon: AppWindow,
-    pages: [
-      { key: '/applications', label: '下游应用' },
-      { key: '/interfaces', label: '接口管理' },
-    ],
+    pages: [{ key: '/applications', label: '下游应用' }],
   },
   {
     key: 'delivery',
     label: '订单履约',
     icon: ReceiptText,
-    pages: [{ key: '/fulfillment', label: '业务订单' }],
+    pages: [{ key: '/fulfillment', label: '订单与履约' }],
   },
   {
     key: 'governance',
@@ -68,9 +63,17 @@ export const NAV_GROUPS: readonly NavGroup[] = [
 
 export const HOME_PAGE: NavPage = { key: '/', label: '总览' };
 
+const HIDDEN_WORKSPACES: readonly NavPage[] = [
+  // Keep the routes and tab labels while they are still capability notices,
+  // but hide them from the formal navigation until real workflows exist.
+  { key: '/value-rules', label: '价值换算', hiddenInMenu: true },
+  { key: '/interfaces', label: '接口管理', hiddenInMenu: true },
+];
+
 export const NAV_PAGES: readonly NavPage[] = [
   HOME_PAGE,
   ...NAV_GROUPS.flatMap((group) => group.pages),
+  ...HIDDEN_WORKSPACES,
 ];
 
 // Restored work tabs are validated against real pages only: the supplier

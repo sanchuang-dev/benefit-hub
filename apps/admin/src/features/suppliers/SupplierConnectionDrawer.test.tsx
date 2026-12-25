@@ -57,7 +57,6 @@ describe('supplier connection editor', () => {
   it('persists credentials from the admin drawer to the same-origin API without provider calls', async () => {
     const calls = mockRequests(true);
     renderRoutes('/suppliers/yangmao');
-    fireEvent.click(await screen.findByRole('tab', { name: '接入与规则' }));
     fireEvent.click(await screen.findByRole('button', { name: '编辑接入配置' }));
     const dialog = await screen.findByRole('dialog');
 
@@ -81,7 +80,6 @@ describe('supplier connection editor', () => {
   it('makes the save action unavailable until the server has its one-time encryption key', async () => {
     mockRequests(false);
     renderRoutes('/suppliers/yangmao');
-    fireEvent.click(await screen.findByRole('tab', { name: '接入与规则' }));
     fireEvent.click(await screen.findByRole('button', { name: '编辑接入配置' }));
     const dialog = await screen.findByRole('dialog');
     expect(await within(dialog).findByText('服务器加密主密钥尚未就绪')).toBeTruthy();

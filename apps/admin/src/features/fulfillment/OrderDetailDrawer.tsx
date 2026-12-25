@@ -23,8 +23,9 @@ import type {
   OperationsOrderAttemptDto,
   OrderStatus,
 } from '@sanchuang-dev/benefit-contracts';
-import { ApiError } from '../../shared/lib/api-client';
+import { ApiError } from '../../shared/api';
 import { formatDateTime } from '../../shared/lib/format-date-time';
+import { fulfillmentModeLabel } from '../../shared/lib/fulfillment-mode';
 import {
   ATTEMPT_OPERATION_LABELS,
   ATTEMPT_RESULT_COLORS,
@@ -212,6 +213,12 @@ export function OrderDetailDrawer({
 
   const errorCopy = detailQuery.isError ? detailErrorCopy(detailQuery.error) : null;
   const detail = detailQuery.data;
+  const isAdmin = session.data?.admin.role === 'admin';
+  const canRecoverA = Boolean(detail?.grant && detail.grant.state !== 'rejected');
+  const canGrantA = Boolean(detail?.fulfillmentMode === 'A' && detail?.grant === null);
+  const canReissueB = Boolean(detail?.directTopup && detail.directTopup.state === 'partial');
+  const canRecoverD = Boolean(detail?.dispatch && detail.dispatch.state !== 'rejected');
+  const canDispatchD = Boolean(detail?.fulfillmentMode === 'D' && detail?.dispatch === null);
 
   async function handleReissue() {
     if (!orderId) return;
@@ -224,7 +231,7 @@ export function OrderDetailDrawer({
     setReissuePending(true);
     try {
       await reissueDirectTopup(orderId, fields);
-      messageApi.success('上力 B 原单补发已收到可验证结果');
+      messageApi.success('直充发券原单补发已收到可验证结果');
       form.resetFields();
       setReissueOpen(false);
       void detailQuery.refetch();
@@ -263,8 +270,8 @@ export function OrderDetailDrawer({
       setAClaimUrl(result.claimUrl ?? null);
       messageApi.success(
         result.claimUrl
-          ? 'A 真实下单已受理，并返回领取链接'
-          : 'A 下单已返回结果，请继续按原 requestId 核实领取链接',
+          ? '领取链接发放已受理，并返回领取链接'
+          : '领取链接发放已返回结果，请继续按原 requestId 核实领取链接',
       );
       aForm.resetFields();
       setAGrantOpen(false);
@@ -273,7 +280,7 @@ export function OrderDetailDrawer({
       messageApi.error(
         error instanceof ApiError
           ? error.message
-          : 'A 下单结果未能确认。请刷新订单并按原 requestId 恢复，切勿再次下单。',
+          : '领取链接发放结果未能确认。请刷新订单并按原 requestId 恢复，切勿再次下单。',
       );
       void detailQuery.refetch();
     } finally {
@@ -314,7 +321,7 @@ export function OrderDetailDrawer({
         mobile: fields.mobile,
         paymentReference: fields.paymentReference,
       });
-      messageApi.success('D 真实派发已发起；请继续使用“查原单”核实供应商状态');
+      messageApi.success('金额权益派发已发起；请继续使用“查原单”核实供应商状态');
       dForm.resetFields();
       setDDispatchOpen(false);
       void detailQuery.refetch();
@@ -322,7 +329,7 @@ export function OrderDetailDrawer({
       messageApi.error(
         error instanceof ApiError
           ? error.message
-          : 'D 派发结果未能确认。请刷新订单并查原单，切勿再次派发。',
+          : '金额权益派发结果未能确认。请刷新订单并查原单，切勿再次派发。',
       );
       void detailQuery.refetch();
     } finally {
@@ -485,10 +492,8 @@ export function OrderDetailDrawer({
                     },
                     {
                       key: 'mode',
-                      label: '履约模式（冻结）',
-                      children: `${providerLabel(detail.frozenMapping.provider)}模式 ${
-                        detail.frozenMapping.fulfillmentMode
-                      }`,
+                      label: '履约方式（冻结）',
+                      children: `${providerLabel(detail.frozenMapping.provider)} · ${fulfillmentModeLabel(detail.frozenMapping.fulfillmentMode)}`,
                     },
                     {
                       key: 'deductionUnit',
@@ -530,8 +535,8 @@ export function OrderDetailDrawer({
           </section>
 
           {detail.fulfillmentMode === 'A' ? (
-            <section aria-label="上力 A 预充值下单">
-              <Title level={5}>上力 A 预充值下单</Title>
+            <section aria-label="上力 领取链接发放">
+              <Title level={5}>上力 · 领取链接发放</Title>
               {detail.grant ? (
                 <Space orientation="vertical" size={8} className="fulfillment-detail">
                   <Descriptions
@@ -595,14 +600,12 @@ export function OrderDetailDrawer({
                       }
                     />
                   ) : null}
-                  {session.data?.admin.role === 'admin' &&
-                  detail.grant.state !== 'rejected' ? (
-                    <Button
-                      onClick={() => void handleARecover()}
-                      loading={aRecoverPending}
-                    >
-                      恢复原领取链接（同一 requestId）
-                    </Button>
+                  {canRecoverA ? (
+                    <Alert
+                      type="info"
+                      showIcon
+                      title="需要恢复领取链接时，请使用下方“管理员受控履约操作”区域。"
+                    />
                   ) : null}
                   <Alert
                     type="info"
@@ -617,16 +620,15 @@ export function OrderDetailDrawer({
                     type="info"
                     showIcon
                     title="尚未发起上力下单"
-                    description="平台只记录本地业务意图，不会自动扣减礼包额度。真实下单必须由维护者临时开启 A 写权限，并使用平台生成的唯一 requestId。"
+                    description="平台只记录本地业务意图，不会自动扣减礼包额度。真实下单必须由维护者临时开启写权限，并使用平台生成的唯一 requestId。"
                   />
-                  {session.data?.admin.role === 'admin' ? (
-                    <Button
-                      type="primary"
-                      danger
-                      onClick={() => setAGrantOpen(true)}
-                    >
-                      管理员真实下单一次
-                    </Button>
+                  {isAdmin ? (
+                    <Alert
+                      type="warning"
+                      showIcon
+                      title="真实下单入口已移到“管理员受控履约操作”区域。"
+                      description="先核对订单和映射，再执行一次真实下单。"
+                    />
                   ) : null}
                 </Space>
               )}
@@ -634,8 +636,8 @@ export function OrderDetailDrawer({
           ) : null}
 
           {detail.fulfillmentMode === 'B' && detail.frozenMapping ? (
-            <section aria-label="上力 B 直充履约">
-              <Title level={5}>上力 B · 纯腾讯出行礼包直充</Title>
+            <section aria-label="上力 直充发券">
+              <Title level={5}>上力 · 直充发券</Title>
               {detail.directTopup ? (
                 <Space orientation="vertical" size={8} className="fulfillment-detail">
                   <Descriptions size="small" column={1} bordered items={[
@@ -657,7 +659,7 @@ export function OrderDetailDrawer({
                               rejected: '供应商已拒绝',
                             } as const)[detail.directTopup.state]}
                           </Tag>
-                          <Text type="secondary">B 模式没有 H5 领取链接</Text>
+                          <Text type="secondary">直充发券不使用 H5 领取链接</Text>
                         </Space>
                       ),
                     },
@@ -737,13 +739,12 @@ export function OrderDetailDrawer({
                       ]}
                     />
                   ) : null}
-                  {detail.directTopup.state === 'partial' && session.data?.admin.role === 'admin' ? (
-                    <Button
-                      danger
-                      onClick={() => setReissueOpen(true)}
-                    >
-                      管理员受控补发（原 requestId）
-                    </Button>
+                  {canReissueB ? (
+                    <Alert
+                      type="warning"
+                      showIcon
+                      title="需要补发时，请使用下方“管理员受控履约操作”区域。"
+                    />
                   ) : null}
                   <Alert
                     type={detail.directTopup.state === 'partial' ||
@@ -761,7 +762,7 @@ export function OrderDetailDrawer({
                 <Alert
                   type="info"
                   showIcon
-                  title="尚无 B 模式直充记录"
+                  title="尚无直充发券记录"
                   description="本地订单并不等于已扣礼包或已到账。已授权业务方仍须完成服务端资格检查及独立的真实扣额授权。"
                 />
               )}
@@ -769,8 +770,8 @@ export function OrderDetailDrawer({
           ) : null}
 
           {detail.fulfillmentMode === 'C' ? (
-            <section aria-label="上力 C 公众号礼包券">
-              <Title level={5}>上力 C 公众号礼包券</Title>
+            <section aria-label="上力 公众号礼包券">
+              <Title level={5}>上力 · 公众号礼包券</Title>
               {detail.giftVoucher ? (
                 <Space orientation="vertical" size={8} className="fulfillment-detail">
                   <Descriptions
@@ -856,15 +857,15 @@ export function OrderDetailDrawer({
                   type="info"
                   showIcon
                   title="尚未发起上力发券"
-                  description="平台只记录本地业务意图，不会自动签发礼包券或预扣额度。C 面向领取人免费，但供应商在签发时即预扣 packCount 个礼包额度，因此必须由业务方显式授权后调用 C 发券接口。"
+                  description="平台只记录本地业务意图，不会自动签发礼包券或预扣额度。该方式面向领取人免费，但供应商在签发时即预扣 packCount 个礼包额度，因此必须由业务方显式授权后调用发券接口。"
                 />
               )}
             </section>
           ) : null}
 
           {detail.fulfillmentMode === 'D' ? (
-            <section aria-label="上力 D 权益派发">
-              <Title level={5}>上力 D · 权益商品派发</Title>
+            <section aria-label="上力 金额权益派发">
+              <Title level={5}>上力 · 金额权益派发</Title>
               {detail.dispatch ? (
                 <Space orientation="vertical" size={8} className="fulfillment-detail">
                   <Descriptions
@@ -874,7 +875,7 @@ export function OrderDetailDrawer({
                     items={[
                       {
                         key: 'dispatchState',
-                        label: 'D 派发记录',
+                        label: '派发记录',
                         children: (
                           <Space orientation="vertical" size={2}>
                             <Tag color={
@@ -894,7 +895,7 @@ export function OrderDetailDrawer({
                               } as const)[detail.dispatch.state]}
                             </Tag>
                             <Text type="secondary">
-                              D 模式 code=0 只表示上力受理，不代表权益已到账或订单已完成。
+                              金额权益派发的上游 code=0 只表示上力受理，不代表权益已到账或订单已完成。
                             </Text>
                           </Space>
                         ),
@@ -937,14 +938,12 @@ export function OrderDetailDrawer({
                       },
                     ]}
                   />
-                  {session.data?.admin.role === 'admin' &&
-                  detail.dispatch.state !== 'rejected' ? (
-                    <Button
-                      onClick={() => void handleDRecover()}
-                      loading={dRecoverPending}
-                    >
-                      查原单（同一 partnerOrderNo）
-                    </Button>
+                  {canRecoverD ? (
+                    <Alert
+                      type="info"
+                      showIcon
+                      title="查原单入口已移到“管理员受控履约操作”区域。"
+                    />
                   ) : null}
                   <Alert
                     type={detail.dispatch.state === 'unknown' ? 'warning' : 'info'}
@@ -952,7 +951,7 @@ export function OrderDetailDrawer({
                     title={
                       detail.dispatch.state === 'unknown'
                         ? '结果未知，只能查原单，禁止换单号重发'
-                        : '这里只展示可安全核实的 D 履约摘要'
+                        : '这里只展示可安全核实的履约摘要'
                     }
                     description="平台不在运营详情展示手机号、支付凭据、卡密或 fulfillmentSummary。当前尚未核定 D 完整终态集合，因此 RECEIVE 等供应商状态只按原值展示，不自动映射为“已完成”。"
                   />
@@ -962,20 +961,58 @@ export function OrderDetailDrawer({
                   <Alert
                     type="info"
                     showIcon
-                    title="尚未发起 D 模式权益派发"
-                    description="平台只有本地业务订单，不代表已扣上力权益金额。真实 D 派发必须由服务端明确开启写权限并沿用平台生成的唯一幂等单号。"
+                    title="尚未发起金额权益派发"
+                    description="平台只有本地业务订单，不代表已扣上力权益金额。真实派发必须由服务端明确开启写权限并沿用平台生成的唯一幂等单号。"
                   />
-                  {session.data?.admin.role === 'admin' ? (
-                    <Button
-                      type="primary"
-                      danger
-                      onClick={() => setDDispatchOpen(true)}
-                    >
-                      管理员真实派发一次
-                    </Button>
+                  {isAdmin ? (
+                    <Alert
+                      type="warning"
+                      showIcon
+                      title="真实派发入口已移到“管理员受控履约操作”区域。"
+                      description="先核对状态，再执行一次真实派发。"
+                    />
                   ) : null}
                 </Space>
               )}
+            </section>
+          ) : null}
+
+          {isAdmin && (canGrantA || canRecoverA || canReissueB || canDispatchD || canRecoverD) ? (
+            <section aria-label="管理员受控履约操作">
+              <Title level={5}>管理员受控履约操作</Title>
+              <Alert
+                type="warning"
+                showIcon
+                title="以下操作都可能触发真实供应商写入或扣减。"
+                description="请先完成上方订单核实，再执行一次且仅一次操作；未知结果必须查原单，禁止换单号重试。"
+              />
+              <Space orientation="vertical" size={8} style={{ marginTop: 12 }}>
+                {canGrantA ? (
+                  <Button type="primary" danger onClick={() => setAGrantOpen(true)}>
+                    管理员真实下单一次
+                  </Button>
+                ) : null}
+                {canRecoverA ? (
+                  <Button onClick={() => void handleARecover()} loading={aRecoverPending}>
+                    查回原领取链接（同一 requestId）
+                  </Button>
+                ) : null}
+                {canReissueB ? (
+                  <Button danger onClick={() => setReissueOpen(true)}>
+                    管理员受控补发（原 requestId）
+                  </Button>
+                ) : null}
+                {canDispatchD ? (
+                  <Button type="primary" danger onClick={() => setDDispatchOpen(true)}>
+                    管理员真实派发一次
+                  </Button>
+                ) : null}
+                {canRecoverD ? (
+                  <Button onClick={() => void handleDRecover()} loading={dRecoverPending}>
+                    查原单（同一 partnerOrderNo）
+                  </Button>
+                ) : null}
+              </Space>
             </section>
           ) : null}
 
@@ -1022,7 +1059,7 @@ export function OrderDetailDrawer({
       </Drawer>
       <Modal
         open={aGrantOpen}
-        title="确认上力 A 真实下单"
+        title="确认真实下单（领取链接发放）"
         okText="确认真实下单一次"
         okButtonProps={{ danger: true }}
         confirmLoading={aGrantPending}
@@ -1036,8 +1073,8 @@ export function OrderDetailDrawer({
         <Alert
           type="warning"
           showIcon
-          title="这会真实创建上力 A 预充值订单，并可能扣除 1 份礼包额度"
-          description="系统使用订单冻结的 A 商品和平台生成的唯一 requestId。提交后无论成功、失败还是未知，都不要再次下单；后续只恢复原 requestId。"
+          title="这会真实创建领取链接订单，并可能扣除 1 份礼包额度"
+          description="系统使用订单冻结商品和平台生成的唯一 requestId。提交后无论成功、失败还是未知，都不要再次下单；后续只恢复原 requestId。"
         />
         <Form form={aForm} layout="vertical" autoComplete="off" style={{ marginTop: 16 }}>
           <Form.Item
@@ -1082,7 +1119,7 @@ export function OrderDetailDrawer({
 
       <Modal
         open={dDispatchOpen}
-        title="确认上力 D 真实派发"
+        title="确认真实派发（金额权益）"
         okText="确认真实派发一次"
         okButtonProps={{ danger: true }}
         confirmLoading={dDispatchPending}
@@ -1096,7 +1133,7 @@ export function OrderDetailDrawer({
         <Alert
           type="warning"
           showIcon
-          title="这会真实调用上力 D 派发，并可能扣除权益余额"
+          title="这会真实调用金额权益派发，并可能扣除权益余额"
           description="系统使用订单创建时冻结的上游商品和平台生成的唯一 partnerOrderNo。提交后无论结果成功、失败或未知，都不要再次派发；后续只使用“查原单”核实同一订单。"
         />
         <Form form={dForm} layout="vertical" autoComplete="off" style={{ marginTop: 16 }}>
@@ -1135,7 +1172,7 @@ export function OrderDetailDrawer({
 
       <Modal
         open={reissueOpen}
-        title="确认 B 模式原单受控补发"
+        title="确认直充发券原单补发"
         okText="确认按原 requestId 补发"
         okButtonProps={{ danger: true }}
         confirmLoading={reissuePending}
@@ -1150,7 +1187,7 @@ export function OrderDetailDrawer({
           type="warning"
           showIcon
           title="这是真实供应商写操作，可能涉及已经扣除的礼包份额"
-          description="仅对部分成功且已核实的原订单开放。系统强制沿用原始 requestId，并验证原收件人与支付凭据；必须由管理员操作且维护者单独开启 B 扣额开关。结果未知时系统拒绝再次补发。"
+          description="仅对部分成功且已核实的原订单开放。系统强制沿用原始 requestId，并验证原收件人与支付凭据；必须由管理员操作且维护者单独开启扣额开关。结果未知时系统拒绝再次补发。"
         />
         <Form form={form} layout="vertical" autoComplete="off" style={{ marginTop: 16 }}>
           <Form.Item

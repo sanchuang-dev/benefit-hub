@@ -12,6 +12,7 @@ import { Plus } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Navigate, useSearchParams } from 'react-router';
 import { useSessionQuery } from '../features/auth/use-auth';
+import { PageHeader } from '../components/PageHeader';
 import type {
   CatalogProductListItem,
   ProductMappingSummary,
@@ -20,6 +21,7 @@ import type {
   SupplierFilterOption,
 } from '../features/catalog/api';
 import { formatCents } from '../features/catalog/money';
+import { fulfillmentModeDisplay } from '../shared/lib/fulfillment-mode';
 import {
   ProductEditorDrawer,
   type ProductDrawerState,
@@ -45,7 +47,7 @@ import { formatDateTime } from '../shared/lib/format-date-time';
 import { PAGE_SIZE_OPTIONS } from '../shared/lib/url-state';
 import './CatalogPage.css';
 
-const { Title, Paragraph, Text } = Typography;
+const { Text } = Typography;
 
 /**
  * The supplier catalogue is a read-only reference owned by the supplier detail
@@ -126,6 +128,39 @@ function ProductMappingCell({ mapping }: { mapping: ProductMappingSummary | unde
   return <Tag>未配置</Tag>;
 }
 
+type ProductReadiness = {
+  label: '不可发放' | '配置中' | '待接入' | '待验证' | '可发放';
+  color: 'default' | 'orange' | 'blue' | 'gold' | 'green';
+  note: string;
+};
+
+function resolveProductReadiness(
+  product: CatalogProductListItem,
+  suppliers: SupplierFilterOption[],
+): ProductReadiness {
+  if (product.status === 'disabled') {
+    return { label: '不可发放', color: 'default', note: '内部商品已停用' };
+  }
+  const mapping = mappingOf(product);
+  if (!mapping || mapping.state === 'none') {
+    return { label: '配置中', color: 'orange', note: '缺少生效映射' };
+  }
+  if (mapping.state === 'draft') {
+    return { label: '配置中', color: 'orange', note: '映射草稿未激活' };
+  }
+  if (!mapping.provider) {
+    return { label: '待接入', color: 'blue', note: '映射缺少供货方信息' };
+  }
+  const supplier = suppliers.find((item) => item.key === mapping.provider);
+  if (supplier && !supplier.configured) {
+    return { label: '待接入', color: 'blue', note: '供货方凭证未配置' };
+  }
+  if (!supplier) {
+    return { label: '待验证', color: 'gold', note: '供货方能力待核实' };
+  }
+  return { label: '待验证', color: 'gold', note: '映射已生效，供应商能力待核实' };
+}
+
 /**
  * Card content only; the shared DataPanel owns the card surface, the list of
  * cards and the row actions so table and card mode cannot drift apart.
@@ -138,6 +173,7 @@ function ProductCardBody({
   suppliers: SupplierFilterOption[];
 }) {
   const mapping = mappingOf(product);
+  const readiness = resolveProductReadiness(product, suppliers);
   return (
     <div className="catalog-card-body">
       <div className="catalog-card-title">
@@ -153,6 +189,10 @@ function ProductCardBody({
         <Space size={4}>
           <Text type="secondary">映射：</Text>
           <ProductMappingCell mapping={mapping} />
+        </Space>
+        <Space size={4}>
+          <Text type="secondary">发放就绪：</Text>
+          <Tag color={readiness.color}>{readiness.label}</Tag>
         </Space>
       </div>
       <div className="catalog-card-meta">
@@ -293,6 +333,20 @@ function CatalogPageContent() {
       render: (_, product) => <ProductMappingCell mapping={mappingOf(product)} />,
     },
     {
+      title: '发放就绪',
+      key: 'readiness',
+      width: 164,
+      render: (_, product) => {
+        const readiness = resolveProductReadiness(product, suppliers);
+        return (
+          <Space size={6} wrap>
+            <Tag color={readiness.color}>{readiness.label}</Tag>
+            <Text type="secondary">{readiness.note}</Text>
+          </Space>
+        );
+      },
+    },
+    {
       title: '上游编码',
       key: 'productCode',
       width: 150,
@@ -312,7 +366,7 @@ function CatalogPageContent() {
       render: (_, product) => {
         const fulfillmentMode = mappingOf(product)?.fulfillmentMode;
         return fulfillmentMode ? (
-          <Text code>{fulfillmentMode}</Text>
+          <Text>{fulfillmentModeDisplay(fulfillmentMode as 'A' | 'B' | 'C' | 'D')}</Text>
         ) : (
           <Text type="secondary">—</Text>
         );
@@ -448,14 +502,11 @@ function CatalogPageContent() {
 
   return (
     <div className="page">
-      <header className="page-header catalog-header">
-        <div className="catalog-header-text">
-          <Title level={2}>权益商品</Title>
-          <Paragraph type="secondary">
-            管理三创自有权益商品、运营价格与供应商映射。
-          </Paragraph>
-        </div>
-      </header>
+      <PageHeader
+        className="catalog-header"
+        title="权益商品"
+        description="管理三创自有权益商品、运营价格与供应商映射。"
+      />
 
       <Space orientation="vertical" size={12} className="page-stack">
         {!isAdmin ? (

@@ -131,6 +131,11 @@ export const applicationDetailResponseSchema = z
   .strict();
 export type ApplicationDetailResponse = z.infer<typeof applicationDetailResponseSchema>;
 
+export const applicationResponseSchema = z
+  .object({ application: businessApplicationSchema })
+  .strict();
+export type ApplicationResponse = z.infer<typeof applicationResponseSchema>;
+
 /** The server normalizes and validates `businessSource`; it is immutable after creation. */
 export const createApplicationRequestSchema = z
   .object({

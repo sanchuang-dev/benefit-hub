@@ -12,7 +12,7 @@ describe('filterNavigation', () => {
 
     expect(showHome).toBe(false);
     expect(groups.map((group) => group.key)).toEqual(['delivery']);
-    expect(groups[0]?.pages.map((page) => page.label)).toEqual(['业务订单']);
+    expect(groups[0]?.pages.map((page) => page.label)).toEqual(['订单与履约']);
   });
 
   it('keeps every page when the group label itself matches', () => {
@@ -38,8 +38,7 @@ describe('filterNavigation', () => {
   it('trims the query and matches a label fragment', () => {
     const { groups } = filterNavigation('  价值  ');
 
-    expect(groups.map((group) => group.key)).toEqual(['rights']);
-    expect(groups[0]?.pages.map((page) => page.label)).toEqual(['价值换算']);
+    expect(groups).toEqual([]);
   });
 
   it('returns no items when nothing matches', () => {

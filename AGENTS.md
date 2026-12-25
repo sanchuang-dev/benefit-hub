@@ -25,6 +25,7 @@ Node.js 22, TypeScript strict, Hono, pnpm workspaces, React/Vite/Ant Design, Rea
 
 ## Code quality and directory ownership
 - Follow [docs/code-quality.md](docs/code-quality.md) for module paths, naming, risk-tiered Q1/Q2/Q3 tests, and PR review evidence; do not generate empty architecture scaffolding.
+- Shared Admin↔API DTOs live in `packages/contracts`; Admin business requests go through `packages/api-client` and the `shared/api.ts` transport only. Do not reintroduce a second fetch wrapper or hand-maintained response DTOs.
 - Vitest is the unified unit/integration runner; frontend UI tests use React Testing Library with jsdom. Playwright is not yet installed.
 - Keep Ant Design as the UI base; no replacement basic controls or second design system.
 

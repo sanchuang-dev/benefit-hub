@@ -47,6 +47,7 @@ apps/
     test/                      # HTTP/模块集成测试、DB 或外部边界测试
 packages/                     # 只有真实跨工作区复用时才新增包
   contracts/                  # 我方公开 DTO/Zod schema，不含 Secret
+  api-client/                 # Admin 共享业务 API 方法、响应校验、超时/取消与错误分类
   provider-yangmao/           # 上游契约、签名和适配，不泄露到前端
 docs/
   architecture.md
@@ -63,6 +64,8 @@ design.md                     # 视觉与交互唯一真相源
 - 某个业务独有的组件、Hook、API 调用、校验和类型，**放在该业务 feature 内**；避免所有文件按 components/hooks/services/types 四个巨大目录分桶。
 - 后端一个模块的 route 只处理认证/输入校验/HTTP 映射；service 管业务规则，repository 管持久化；供应商协议适配放 provider 包。无业务复杂度时无需每模块强制拆 route/service/repository 三个空文件。
 - `packages/` 不是「先建以后会用」的杂物箱：确认两个工作区需要共享且公共契约稳定时再抽取。不得让 admin import api 的内部文件、DB Schema 或供应商密钥实现。
+- Admin 的业务请求统一经 `packages/api-client` 方法和 `apps/admin/src/shared/api.ts` 的唯一 fetch transport；页面不得自己拼 URL 或复制响应 DTO。换取新接口时先补共享 Zod Schema，再在客户端做响应校验；确认失败要显示为错误而不是空列表。传输层的超时/取消/请求编号可观测性也集中在共享包，不在 feature 内另写一套。
+- Admin 的通用错误展示、字段错误映射、提交防重和 Query 默认策略集中在 `shared/feedback.tsx` 与 `app/query.ts`；业务专属的 401/403/404 文案和 A/B/C/D 高风险确认提示仍留在所属页面。
 - **跨业务域依赖先看契约**：catalog 不直接触碰 fulfillment 私有存储；需要共享订单领域数据时由 API/契约显式暴露；禁止循环引用和路径穿透。
 - 前端远程数据由 TanStack Query 持有；不要再复制进 Zustand。表单草稿由 Ant Design Form/React 局部状态持有，实际生效映射以服务端为准。
 - 按需建目录：**当前没有业务代码的模块不用创建目录、README 和 barrel.ts**；不允许为了满足目录树而生成空占位。

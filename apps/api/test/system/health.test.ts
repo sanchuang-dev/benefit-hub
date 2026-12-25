@@ -50,6 +50,9 @@ describe('Benefit Hub bootstrap API', () => {
     expect(response.headers.get('x-content-type-options')).toBe('nosniff');
     expect(response.headers.get('x-frame-options')).toBe('DENY');
     expect(response.headers.get('referrer-policy')).toBe('no-referrer');
+    expect(response.headers.get('x-request-id')).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+    );
   });
 
   it('protects the login SPA shell against framing, not only API responses', async () => {
@@ -67,5 +70,6 @@ describe('Benefit Hub bootstrap API', () => {
     const response = await createBootstrapApp().request('/api/v1/nope');
     expect(response.status).toBe(404);
     expect(await response.json()).toEqual({ error: 'NOT_FOUND', message: '接口不存在' });
+    expect(response.headers.get('x-request-id')).toBeTruthy();
   });
 });

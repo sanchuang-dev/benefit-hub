@@ -326,7 +326,7 @@ describe('single internal catalogue', () => {
     expect(screen.getByText('草稿未生效')).toBeTruthy();
     expect(screen.getByText('YM-1001')).toBeTruthy();
     expect(screen.getByText('YM-2002')).toBeTruthy();
-    expect(screen.getByText('D')).toBeTruthy();
+    expect(screen.getByText('金额权益派发（D）')).toBeTruthy();
   });
 
   it('sends the selected supplier to the API and resets pagination', { timeout: 60_000 }, async () => {
@@ -479,7 +479,7 @@ describe('single internal catalogue', () => {
     const supplier = {
       key: 'yangmao',
       name: '上力',
-      catalogRead: { supported: true, configured: true },
+      catalogRead: { supported: true, configured: true, source: 'database', locked: false, canEdit: true },
     };
 
     mockFetch((url) => {
@@ -917,7 +917,7 @@ describe('configurable catalogue panel', () => {
     expect(within(advancedDialog).getByText('高级检索')).toBeTruthy();
     expect(within(advancedDialog).getByLabelText('展示价（元）最小值')).toBeTruthy();
 
-    fireEvent.mouseDown(screen.getByLabelText('映射状态'));
+    fireEvent.mouseDown(within(advancedDialog).getByLabelText('映射状态'));
     fireEvent.click(await screen.findByTitle('已生效'));
     fireEvent.change(screen.getByLabelText('展示价（元）最小值'), { target: { value: '10' } });
     fireEvent.change(screen.getByLabelText('展示价（元）最大值'), { target: { value: '20' } });

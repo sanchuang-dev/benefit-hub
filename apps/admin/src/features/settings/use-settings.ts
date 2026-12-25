@@ -1,6 +1,6 @@
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import type { AuditEventListResponse, SystemRuntimeDto } from '@sanchuang-dev/benefit-contracts';
-import type { ApiError } from '../../shared/lib/api-client';
+import type { ApiError } from '../../shared/api';
 import { fetchAuditEvents, fetchRuntime, type AuditEventQuery } from './api';
 
 export const runtimeQueryKey = ['system', 'runtime'] as const;
@@ -13,7 +13,7 @@ export const runtimeQueryKey = ['system', 'runtime'] as const;
 export function useRuntimeQuery() {
   return useQuery<SystemRuntimeDto, ApiError>({
     queryKey: runtimeQueryKey,
-    queryFn: fetchRuntime,
+    queryFn: ({ signal }) => fetchRuntime(signal),
     staleTime: 30_000,
     retry: false,
   });
@@ -26,7 +26,7 @@ export function useRuntimeQuery() {
 export function useAuditEventsQuery(query: AuditEventQuery, enabled: boolean) {
   return useQuery<AuditEventListResponse, ApiError>({
     queryKey: ['admin', 'audit-events', query],
-    queryFn: () => fetchAuditEvents(query),
+    queryFn: ({ signal }) => fetchAuditEvents(query, signal),
     enabled,
     retry: false,
     placeholderData: keepPreviousData,

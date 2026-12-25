@@ -16,10 +16,10 @@ import type {
   MappingProvider,
   MappingVersionDto,
 } from '@sanchuang-dev/benefit-contracts';
-import { ApiError } from '../../shared/lib/api-client';
+import { ApiError } from '../../shared/api';
 import { formatDateTime } from '../../shared/lib/format-date-time';
+import { fulfillmentModeDisplay } from '../../shared/lib/fulfillment-mode';
 import { useUiPrefs } from '../../shared/lib/ui-prefs';
-import { MappingContractError } from './api';
 import { MappingDraftEditor } from './MappingDraftEditor';
 import './MappingPanel.css';
 import { useMappingOverviewQuery } from './use-mapping';
@@ -58,6 +58,12 @@ function DraftValidationTag({ draft }: { draft: MappingDraftDto }) {
 
 function loadErrorCopy(error: Error): { title: string; description: string } {
   if (error instanceof ApiError) {
+    if (error.code === 'INVALID_RESPONSE') {
+      return {
+        title: '供应商映射数据不符合共享契约',
+        description: '供应商映射响应不符合契约或返回商品不一致。为避免把异常响应当作空状态，本区域不展示任何映射信息。',
+      };
+    }
     if (error.status === 401) {
       return {
         title: '登录状态已失效',
@@ -79,13 +85,6 @@ function loadErrorCopy(error: Error): { title: string; description: string } {
     return { title: '无法加载供应商映射', description: error.message };
   }
 
-  if (error instanceof MappingContractError) {
-    return {
-      title: '供应商映射数据不符合共享契约',
-      description: `${error.message}。为避免把异常响应当作空状态，本区域不展示任何映射信息。`,
-    };
-  }
-
   return { title: '无法加载供应商映射', description: '请求失败，请稍后重试。' };
 }
 
@@ -97,7 +96,7 @@ function mappingVersionFields(version: MappingVersionDto) {
       label: '上游商品编码',
       children: <Text code>{version.productCode}</Text>,
     },
-    { key: 'mode', label: '模式', children: version.fulfillmentMode },
+    { key: 'mode', label: '履约方式', children: fulfillmentModeDisplay(version.fulfillmentMode) },
     {
       key: 'unit',
       label: '扣减单位',
@@ -183,7 +182,7 @@ function CurrentDraft({ draft }: { draft: MappingDraftDto | null }) {
             label: '上游商品编码',
             children: <Text code>{draft.productCode}</Text>,
           },
-          { key: 'mode', label: '模式', children: draft.fulfillmentMode },
+          { key: 'mode', label: '履约方式', children: fulfillmentModeDisplay(draft.fulfillmentMode) },
           {
             key: 'unit',
             label: '扣减单位',

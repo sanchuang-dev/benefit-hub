@@ -27,7 +27,7 @@ function supplierDetailResponse(): Response {
     supplier: {
       key: 'yangmao',
       name: '上力',
-      catalogRead: { supported: true, configured: true },
+      catalogRead: { supported: true, configured: true, source: 'database', locked: false, canEdit: true },
     },
   });
 }
@@ -74,7 +74,7 @@ afterEach(() => {
 });
 
 describe('supplier products sub-tab', () => {
-  it('opens from the supplier detail deep link, reads the real API result, and keeps its filter and view across tabs', async () => {
+  it('opens from the supplier detail deep link, reads the real API result, and keeps its filter and view state', async () => {
     const fetchMock = mockFetch((url) => {
       if (url === '/api/v1/auth/session') return sessionResponse();
       if (url === '/api/v1/suppliers/yangmao') return supplierDetailResponse();
@@ -87,10 +87,8 @@ describe('supplier products sub-tab', () => {
     expect(await screen.findByText('FIXTURE-A', undefined, { timeout: 5000 })).toBeTruthy();
     expect(screen.getAllByText('上力').length).toBeGreaterThan(0);
     expect(screen.getAllByText('¥12.34').length).toBeGreaterThan(0);
-    expect(screen.getAllByText('尚未获取').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('查看详情获取').length).toBeGreaterThan(0);
     expect(screen.getAllByText('待核实').length).toBeGreaterThan(0);
-    expect(screen.getByRole('tab', { name: '供货商品', selected: true })).toBeTruthy();
-
     // The keyword filters the same real result locally; the supplier snapshot
     // request is not repeated per keystroke or per row.
     const section = supplierRegion();
@@ -104,25 +102,18 @@ describe('supplier products sub-tab', () => {
 
     // Card view consumes the same filtered result.
     fireEvent.click(within(section).getByText('卡片'));
-    expect(await within(section).findByText('商品名称：尚未获取（选中后读取）')).toBeTruthy();
+    expect(await within(section).findByText('商品名称：查看详情获取')).toBeTruthy();
     expect(within(section).getByText('FIXTURE-B')).toBeTruthy();
-
-    // Switch to 供应商概览 and back: the sub-tab keeps its filter and view.
-    fireEvent.click(screen.getByRole('tab', { name: '供应商概览' }));
-    expect(await screen.findByText('接入与供货概览', undefined, { timeout: 5000 })).toBeTruthy();
-    fireEvent.click(screen.getByRole('tab', { name: '供货商品' }));
 
     const restored = supplierRegion();
     expect((within(restored).getByLabelText('上游商品编码') as HTMLInputElement).value).toBe('B');
     expect(within(restored).getByText('FIXTURE-B')).toBeTruthy();
     expect(within(restored).queryByText('FIXTURE-A')).toBeNull();
-    expect(await within(restored).findByText('商品名称：尚未获取（选中后读取）')).toBeTruthy();
-    // The filter lives in the URL next to the deep-linkable tab key, so a refresh
-    // reproduces both the open sub-tab and the applied keyword.
+    expect(await within(restored).findByText('商品名称：查看详情获取')).toBeTruthy();
+    // The filter lives in the URL next to the catalog deep-link query.
     const restoredSearch = new URLSearchParams(router.state.location.search);
     expect(restoredSearch.get('tab')).toBe('catalog');
     expect(restoredSearch.get('supplierQ')).toBe('B');
-    expect(screen.getByRole('tab', { name: '供货商品', selected: true })).toBeTruthy();
 
     // The read-only panel still sent no write request.
     expect(writeCalls(fetchMock)).toEqual([]);
@@ -146,7 +137,7 @@ describe('supplier products sub-tab', () => {
     );
   }, 60_000);
 
-  it('keeps the supplier keyword when visiting the supplier overview and back', async () => {
+  it('keeps the supplier keyword in URL state while staying on the detail page', async () => {
     const fetchMock = mockFetch((url) => {
       if (url === '/api/v1/auth/session') return sessionResponse();
       if (url === '/api/v1/suppliers/yangmao') return supplierDetailResponse();
@@ -166,17 +157,10 @@ describe('supplier products sub-tab', () => {
     // another signed supplier request.
     expect(catalogCalls(fetchMock)).toBe(callsAfterLoad);
 
-    fireEvent.click(screen.getByRole('tab', { name: '供应商概览' }));
-    expect(await screen.findByText('接入与供货概览', undefined, { timeout: 5000 })).toBeTruthy();
-    // Leaving 供货商品 removes only the tab key; the panel's own filter stays,
-    // and the sidebar points back at 供应商管理 instead of the deep link.
     await waitFor(() =>
       expect(new URLSearchParams(router.state.location.search).get('supplierQ')).toBe('B'),
     );
-    expect(new URLSearchParams(router.state.location.search).get('tab')).toBeNull();
-    expect(screen.getByRole('tab', { name: '供应商管理' })).toBeTruthy();
-
-    fireEvent.click(screen.getByRole('tab', { name: '供货商品' }));
+    expect(new URLSearchParams(router.state.location.search).get('tab')).toBe('catalog');
     expect(await screen.findByText('FIXTURE-B', undefined, { timeout: 5000 })).toBeTruthy();
     expect((screen.getByLabelText('上游商品编码') as HTMLInputElement).value).toBe('B');
     expect(screen.queryByText('FIXTURE-A')).toBeNull();
@@ -204,7 +188,17 @@ describe('supplier products sub-tab', () => {
         const page = Number(params.get('page') ?? 1);
         const pageSize = Number(params.get('pageSize') ?? 20);
         return jsonResponse(200, {
-          products: internalProducts.slice((page - 1) * pageSize, page * pageSize),
+          products: internalProducts.slice((page - 1) * pageSize, page * pageSize).map((item) => ({
+            ...item,
+            mapping: {
+              state: 'none',
+              provider: null,
+              productCode: null,
+              fulfillmentMode: null,
+              versionNumber: null,
+            },
+          })),
+          suppliers: [],
           page,
           pageSize,
           total: internalProducts.length,
@@ -220,7 +214,7 @@ describe('supplier products sub-tab', () => {
     fireEvent.click(within(section).getByText('卡片'));
     expect(await within(section).findByText('INTERNAL-01')).toBeTruthy();
 
-    const nextPage = section.querySelector('.data-panel-pagination .ant-pagination-next button');
+    const nextPage = section.querySelector('.data-panel-footer .ant-pagination-next button');
     expect(nextPage).toBeTruthy();
     fireEvent.click(nextPage!);
 
@@ -279,6 +273,8 @@ describe('supplier products sub-tab', () => {
     expect(
       await screen.findByText('尚未配置上力只读凭证', undefined, { timeout: 5000 }),
     ).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '去第 1 步接入配置' }));
+    expect(await screen.findByRole('dialog')).toBeTruthy();
     expect(screen.queryByText('尚未获取到供应商商品')).toBeNull();
   }, 60_000);
 

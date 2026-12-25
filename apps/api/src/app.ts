@@ -1,6 +1,7 @@
 import { sql } from 'drizzle-orm';
 import { Hono } from 'hono';
 import { secureHeaders } from 'hono/secure-headers';
+import { randomUUID } from 'node:crypto';
 import type { AppConfig } from './config.js';
 import type { AppDatabase } from './db/client.js';
 import { logEvent } from './log.js';
@@ -35,9 +36,23 @@ export interface AppDependencies {
 export function createApp(deps: AppDependencies): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
 
+  // Correlation id for support and structured logs. Generate it server-side and
+  // never trust a client-supplied value; echo it on every response (including
+  // errors) without changing any existing error envelope.
+  app.use('*', async (c, next) => {
+    const requestId = randomUUID();
+    c.set('requestId', requestId);
+    c.header('X-Request-Id', requestId);
+    await next();
+  });
+
   app.onError((error, c) => {
     // Do not return stack traces or SQL to the client; keep details server-side.
-    logEvent('request.error', { path: c.req.path, name: error.name });
+    logEvent('request.error', {
+      requestId: c.get('requestId'),
+      path: c.req.path,
+      name: error.name,
+    });
     return c.json(apiError('INTERNAL_ERROR', '服务器内部错误'), 500, NO_STORE_HEADERS);
   });
 

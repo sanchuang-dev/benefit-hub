@@ -38,6 +38,8 @@ export interface UiPrefs {
 export interface UiPrefsActions {
   addTab: (key: string) => void;
   closeTab: (key: string) => void;
+  /** Replace the visible tab set atomically, keeping `/` pinned and deduplicated. */
+  replaceTabs: (keys: readonly string[]) => void;
   setSupplierView: (view: CatalogViewMode) => void;
   setMappingTab: (tab: MappingTabKey) => void;
   setDataPanelPreference: (id: string, value: DataPanelPreference) => void;
@@ -121,7 +123,7 @@ export function mergePersistedUiPrefs(
     openTabs: openTabs.slice(0, MAX_RESTORED_TABS),
     supplierView: persisted.supplierView ?? currentState.supplierView,
     mappingTab: persisted.mappingTab ?? currentState.mappingTab,
-    dataPanels: { ...(persisted.dataPanels ?? {}), ...currentState.dataPanels },
+    dataPanels: { ...persisted.dataPanels, ...currentState.dataPanels },
   };
 }
 
@@ -135,6 +137,11 @@ export const useUiPrefs = create<UiPrefsState>()(
         ),
       closeTab: (key) =>
         set((state) => ({ openTabs: state.openTabs.filter((item) => item !== key) })),
+      replaceTabs: (keys) => {
+        const unique = [...new Set(keys.filter((key) => key.trim() !== ''))];
+        const withoutHome = unique.filter((key) => key !== '/');
+        set({ openTabs: ['/', ...withoutHome].slice(0, MAX_RESTORED_TABS) });
+      },
       setSupplierView: (supplierView) => set({ supplierView }),
       setMappingTab: (mappingTab) => set({ mappingTab }),
       setDataPanelPreference: (id, value) =>

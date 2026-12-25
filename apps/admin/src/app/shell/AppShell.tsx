@@ -1,13 +1,15 @@
-import { App as AntdApp, Button, Drawer, Dropdown, Layout, Tabs, Tag, Typography } from 'antd';
-import { LogOut, Menu as MenuIcon, MoreHorizontal, UserRound } from 'lucide-react';
+import { App as AntdApp, Button, Drawer, Dropdown, Layout, Tag, Typography } from 'antd';
+import { LogOut, Menu as MenuIcon, UserRound } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Outlet, useLocation, useNavigate } from 'react-router';
 import type { AdminIdentity } from '../../features/auth/api';
+import { PageInfoProvider } from '../../components/PageInfoHelp';
 import { useLogoutMutation } from '../../features/auth/use-auth';
 import { DEFAULT_SETTINGS_PATH } from '../../features/settings/sections';
 import { useUiPrefs, useUiPrefsHydrated } from '../../shared/lib/ui-prefs';
 import { AppSidebar } from './AppSidebar';
-import { activeMenuKey, NAV_KEYS, NAV_PAGES } from './navigation';
+import { activeMenuKey, NAV_KEYS } from './navigation';
+import { WorkTabsBar } from './WorkTabsBar';
 import './shell.css';
 
 const { Header, Content } = Layout;
@@ -24,7 +26,7 @@ export function AppShell({ admin }: AppShellProps) {
   const activeKey = activeMenuKey(location.pathname, location.search);
   const persistedTabKeys = useUiPrefs((state) => state.openTabs);
   const addTab = useUiPrefs((state) => state.addTab);
-  const removeTab = useUiPrefs((state) => state.closeTab);
+  const replaceTabs = useUiPrefs((state) => state.replaceTabs);
   const hydrated = useUiPrefsHydrated();
   const [compactNav, setCompactNav] = useState(() => typeof window !== 'undefined' && window.innerWidth < 768);
   const [navOpen, setNavOpen] = useState(false);
@@ -71,27 +73,10 @@ export function AppShell({ admin }: AppShellProps) {
     });
   };
 
-  const closeTab = (key: string) => {
-    if (key === '/') return;
-
-    const currentIndex = openTabKeys.indexOf(key);
-    const nextKeys = openTabKeys.filter((item) => item !== key);
-    removeTab(key);
-
-    if (key === activeKey) {
-      navigate(nextKeys[Math.max(0, currentIndex - 1)] ?? '/');
-    }
-  };
-
   const userMenuItems = [
     { key: 'settings', label: '系统设置' },
     { key: 'logout', label: '退出登录', icon: <LogOut size={14} /> },
   ];
-
-  const tabItems = openTabKeys.flatMap((key) => {
-    const page = NAV_PAGES.find((item) => item.key === key);
-    return page ? [{ key, label: page.label, closable: key !== '/' }] : [];
-  });
 
   return (
     <Layout className="app-shell" hasSider={!compactNav}>
@@ -124,24 +109,17 @@ export function AppShell({ admin }: AppShellProps) {
           </div>
         </Header>
 
-        <nav className="app-tabs-bar" aria-label="已打开页面">
-          <Tabs
-            className="app-tabs"
-            type="editable-card"
-            size="small"
-            hideAdd
-            moreIcon={<MoreHorizontal size={18} role="img" aria-label="更多页面" />}
-            activeKey={activeKey}
-            items={tabItems}
-            onChange={(key) => navigate(key)}
-            onEdit={(targetKey, action) => {
-              if (action === 'remove' && typeof targetKey === 'string') closeTab(targetKey);
-            }}
-          />
-        </nav>
+        <WorkTabsBar
+          tabKeys={openTabKeys}
+          activeKey={activeKey}
+          onNavigate={(key) => navigate(key)}
+          onReplaceTabs={replaceTabs}
+        />
 
         <Content className="app-content">
-          <Outlet />
+          <PageInfoProvider key={location.pathname}>
+            <Outlet />
+          </PageInfoProvider>
         </Content>
       </Layout>
       {compactNav ? (

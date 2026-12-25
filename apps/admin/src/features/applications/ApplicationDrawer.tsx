@@ -20,7 +20,8 @@ import {
 import type { ColumnsType } from 'antd/es/table';
 import { KeyRound, Search } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
-import { ApiError } from '../../shared/lib/api-client';
+import { ApiError } from '../../shared/api';
+import { fieldErrorsFor } from '../../shared/feedback';
 import { formatDateTime } from '../../shared/lib/format-date-time';
 import type { CatalogProduct } from '../catalog/api';
 import { useProductsQuery } from '../catalog/use-catalog';
@@ -77,11 +78,10 @@ interface ApplicationDrawerProps {
 
 const BUSINESS_SOURCE_RULE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 
-const SERVER_FIELD_TO_FORM: Record<string, keyof ApplicationFormValues | 'productIds'> = {
+const SERVER_FIELD_TO_FORM: Record<string, keyof ApplicationFormValues> = {
   businessSource: 'businessSource',
   name: 'name',
   note: 'note',
-  productIds: 'productIds',
 };
 
 function toSelectedProduct(product: ApplicationProduct): SelectedProduct {
@@ -351,12 +351,7 @@ export function ApplicationDrawer({ state, canWrite, onClose, onCreated }: Appli
     }
     setFormError({ message: error.message, code: error.code });
 
-    const fieldErrors = (error.fields ?? []).flatMap((field) => {
-      const name = SERVER_FIELD_TO_FORM[field];
-      return name && name !== 'productIds'
-        ? [{ name, errors: ['未通过服务端校验'] }]
-        : [];
-    });
+    const fieldErrors = fieldErrorsFor(error, SERVER_FIELD_TO_FORM);
     if (fieldErrors.length > 0) form.setFields(fieldErrors);
 
     if (error.code === 'APPLICATION_SOURCE_CONFLICT') {

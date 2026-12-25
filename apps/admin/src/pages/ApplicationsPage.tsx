@@ -3,20 +3,16 @@ import {
   App as AntdApp,
   Button,
   Empty,
-  Form,
-  Input,
-  Popconfirm,
-  Select,
   Space,
-  Table,
   Tag,
   Tooltip,
   Typography,
 } from 'antd';
-import type { ColumnsType } from 'antd/es/table';
-import { Plus, RotateCcw, Search } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useState } from 'react';
+import { useSearchParams } from 'react-router';
 import { useSessionQuery } from '../features/auth/use-auth';
+import { PageHeader } from '../components/PageHeader';
 import type { ApplicationStatus, BusinessApplication } from '../features/applications/api';
 import {
   ApplicationDrawer,
@@ -28,16 +24,16 @@ import {
 } from '../features/applications/use-applications';
 import { formatDateTime } from '../shared/lib/format-date-time';
 import './ApplicationsPage.css';
-import { ApiError } from '../shared/lib/api-client';
+import { ApiError } from '../shared/api';
+import { parseKeyword, parsePage, parsePageSize, setOptionalParam } from '../shared/lib/url-state';
+import {
+  DataPanel,
+  type PanelColumn,
+  type PanelFilter,
+  type PanelQuery,
+} from '../shared/components/DataPanel';
 
-const { Title, Paragraph, Text } = Typography;
-
-const PAGE_SIZE_OPTIONS = [10, 20, 50];
-
-interface FilterFormValues {
-  keyword?: string;
-  status: ApplicationStatus | 'all';
-}
+const { Text } = Typography;
 
 interface AppliedFilters {
   keyword: string;
@@ -48,6 +44,28 @@ const EMPTY_FILTERS: AppliedFilters = { keyword: '', status: 'all' };
 
 function ApplicationStatusTag({ status }: { status: ApplicationStatus }) {
   return status === 'enabled' ? <Tag color="green">已启用</Tag> : <Tag>已停用</Tag>;
+}
+
+type ApplicationReadiness = {
+  label: '不可调用' | '配置中' | '待验证' | '可调用';
+  color: 'default' | 'orange' | 'gold' | 'green';
+  note: string;
+};
+
+function resolveApplicationReadiness(application: BusinessApplication): ApplicationReadiness {
+  if (application.status === 'disabled') {
+    return { label: '不可调用', color: 'default', note: '应用已停用' };
+  }
+  if (application.activeCredentialCount === 0) {
+    return { label: '配置中', color: 'orange', note: '缺少有效机器凭证' };
+  }
+  if (application.configuredProductCount === 0) {
+    return { label: '配置中', color: 'orange', note: '缺少商品授权' };
+  }
+  if (application.configuredProductCount > 0) {
+    return { label: '待验证', color: 'gold', note: '需确认授权商品可发放' };
+  }
+  return { label: '待验证', color: 'gold', note: '调用条件待核实' };
 }
 
 function listErrorCopy(error: Error): { title: string; description: string } {
@@ -71,13 +89,34 @@ function listErrorCopy(error: Error): { title: string; description: string } {
 export function ApplicationsPage() {
   const session = useSessionQuery();
   const isAdmin = session.data?.admin.role === 'admin';
-  const { message } = AntdApp.useApp();
+  const { message, modal } = AntdApp.useApp();
+  const [searchParams, setSearchParams] = useSearchParams();
 
-  const [filterForm] = Form.useForm<FilterFormValues>();
-  const [filters, setFilters] = useState<AppliedFilters>(EMPTY_FILTERS);
-  const [page, setPage] = useState(1);
-  const [pageSize, setPageSize] = useState(20);
+  const rawStatus = searchParams.get('status');
+  const initialStatus: ApplicationStatus | 'all' =
+    rawStatus === 'enabled' || rawStatus === 'disabled' ? rawStatus : 'all';
+  const [filters, setFilters] = useState<AppliedFilters>({
+    keyword: parseKeyword(searchParams.get('q')),
+    status: initialStatus,
+  });
+  const [page, setPage] = useState(() => parsePage(searchParams.get('page')));
+  const [pageSize, setPageSize] = useState(() => parsePageSize(searchParams.get('pageSize')));
   const [drawer, setDrawer] = useState<ApplicationDrawerState | null>(null);
+
+  const writeListState = (
+    nextFilters: AppliedFilters,
+    nextPage: number,
+    nextPageSize: number,
+  ) => {
+    setSearchParams((previous) => {
+      const next = new URLSearchParams(previous);
+      setOptionalParam(next, 'q', nextFilters.keyword || null);
+      setOptionalParam(next, 'status', nextFilters.status === 'all' ? null : nextFilters.status);
+      setOptionalParam(next, 'page', nextPage > 1 ? String(nextPage) : null);
+      setOptionalParam(next, 'pageSize', nextPageSize !== 20 ? String(nextPageSize) : null);
+      return next;
+    }, { replace: true });
+  };
 
   const listQuery = useApplicationsQuery({
     page,
@@ -91,18 +130,22 @@ export function ApplicationsPage() {
   const listError = listQuery.isError ? listErrorCopy(listQuery.error) : null;
   const applications = listQuery.data?.applications ?? [];
 
-  const applyFilters = (values: FilterFormValues) => {
-    setFilters({
-      keyword: values.keyword?.trim() ?? '',
-      status: values.status ?? 'all',
-    });
-    setPage(1);
+  const applyPanelQuery = (next: PanelQuery<AppliedFilters, never>) => {
+    const nextFilters: AppliedFilters = {
+      keyword: next.filters.keyword?.trim() ?? '',
+      status: next.filters.status ?? 'all',
+    };
+    setFilters(nextFilters);
+    setPage(next.page);
+    const nextPageSize = parsePageSize(String(next.pageSize));
+    setPageSize(nextPageSize);
+    writeListState(nextFilters, next.page, nextPageSize);
   };
 
   const resetFilters = () => {
-    filterForm.resetFields();
     setFilters(EMPTY_FILTERS);
     setPage(1);
+    writeListState(EMPTY_FILTERS, 1, pageSize);
   };
 
   const toggleStatus = async (application: BusinessApplication) => {
@@ -140,7 +183,7 @@ export function ApplicationsPage() {
     return <Tag color="gold">未签发有效凭证</Tag>;
   };
 
-  const columns: ColumnsType<BusinessApplication> = [
+  const columns: PanelColumn<BusinessApplication, never>[] = [
     {
       title: '应用来源',
       dataIndex: 'businessSource',
@@ -187,54 +230,83 @@ export function ApplicationsPage() {
       render: (_: number, application: BusinessApplication) => authorizationCell(application),
     },
     {
+      title: '接入就绪',
+      key: 'readiness',
+      width: 196,
+      render: (_, application) => {
+        const readiness = resolveApplicationReadiness(application);
+        return (
+          <Space size={6} wrap>
+            <Tag color={readiness.color}>{readiness.label}</Tag>
+            <Text type="secondary">{readiness.note}</Text>
+          </Space>
+        );
+      },
+    },
+    {
       title: '更新时间',
       dataIndex: 'updatedAt',
       key: 'updatedAt',
       width: 200,
       render: (updatedAt: number) => <Text type="secondary">{formatDateTime(updatedAt)}</Text>,
     },
+  ];
+
+  const confirmToggleStatus = (application: BusinessApplication) => {
+    modal.confirm({
+      title: application.status === 'enabled' ? '确认停用该应用？' : '确认启用该应用？',
+      content:
+        application.status === 'enabled'
+          ? '停用立即拒绝该来源的机器调用；凭证与商品配置保留，已有订单不受影响。'
+          : '启用后持有有效凭证的调用方可再次调用；仍需商品在授权清单内。',
+      okText: '确认',
+      cancelText: '取消',
+      okButtonProps: { danger: application.status === 'enabled' },
+      onOk: () => toggleStatus(application),
+    });
+  };
+
+  const rowActions = (application: BusinessApplication) => [
     {
-      title: '操作',
-      key: 'actions',
-      width: 168,
-      fixed: 'right',
-      render: (_, application) => (
-        <Space size={0} wrap>
-          <Button
-            type="link"
-            size="small"
-            onClick={() => setDrawer({ mode: 'view', applicationId: application.id })}
-          >
-            查看
-          </Button>
-          {isAdmin ? (
-            <>
-              <Button
-                type="link"
-                size="small"
-                onClick={() => setDrawer({ mode: 'edit', applicationId: application.id })}
-              >
-                编辑
-              </Button>
-              <Popconfirm
-                title={application.status === 'enabled' ? '确认停用该应用？' : '确认启用该应用？'}
-                description={
-                  application.status === 'enabled'
-                    ? '停用立即拒绝该来源的机器调用；凭证与商品配置保留，已有订单不受影响。'
-                    : '启用后持有有效凭证的调用方可再次调用；仍需商品在授权清单内。'
-                }
-                okText="确认"
-                cancelText="取消"
-                onConfirm={() => toggleStatus(application)}
-              >
-                <Button type="link" size="small" danger={application.status === 'enabled'}>
-                  {application.status === 'enabled' ? '停用' : '启用'}
-                </Button>
-              </Popconfirm>
-            </>
-          ) : null}
-        </Space>
-      ),
+      key: 'view',
+      label: '查看',
+      onClick: () => setDrawer({ mode: 'view', applicationId: application.id }),
+    },
+    ...(isAdmin
+      ? [
+          {
+            key: 'edit',
+            label: '编辑',
+            onClick: () => setDrawer({ mode: 'edit', applicationId: application.id }),
+          },
+          {
+            key: 'toggle',
+            label: application.status === 'enabled' ? '停用' : '启用',
+            danger: application.status === 'enabled',
+            onClick: () => confirmToggleStatus(application),
+          },
+        ]
+      : []),
+  ];
+
+  const filterFields: PanelFilter<AppliedFilters>[] = [
+    {
+      key: 'keyword',
+      kind: 'text',
+      label: '关键词',
+      placeholder: '应用来源或名称',
+      width: 240,
+    },
+    {
+      key: 'status',
+      kind: 'status',
+      label: '配置状态',
+      width: 140,
+      options: [
+        { value: 'all', label: '全部状态' },
+        { value: 'enabled', label: '已启用' },
+        { value: 'disabled', label: '已停用' },
+      ],
     },
   ];
 
@@ -251,19 +323,17 @@ export function ApplicationsPage() {
 
   return (
     <div className="page">
-      <header className="page-header">
-        <Title level={2}>下游应用</Title>
-        <Paragraph type="secondary">
-          登记调用方应用、配置可下单的三创内部商品并签发机器凭证。服务端在每次调用时校验应用启停、凭证有效性与商品授权。
-        </Paragraph>
-      </header>
+      <PageHeader
+        title="下游应用"
+        description="登记调用方应用、配置可下单的三创内部商品并签发机器凭证。服务端在每次调用时校验应用启停、凭证有效性与商品授权。"
+      />
 
       <Space orientation="vertical" size={16} className="page-stack">
         <Alert
-          type="success"
+          type="info"
           showIcon
-          title="运行时授权已生效：应用启停、凭证状态与商品授权都会约束真实机器调用。"
-          description="在应用详情中签发/撤销凭证并维护商品白名单；原始密钥只在签发时显示一次，平台只保存 SHA-256 摘要。已有订单的冻结商品与映射版本不会被后续配置改写。"
+          title="运行时会校验应用启停、凭证状态和商品授权。"
+          description="接入是否真正可调用还取决于授权商品是否处于可发放状态。请结合“接入就绪”列和详情页核实后再联调。"
         />
 
         {!isAdmin ? (
@@ -275,97 +345,46 @@ export function ApplicationsPage() {
           />
         ) : null}
 
-        <section className="applications-surface" aria-label="下游应用列表">
-          <div className="applications-toolbar-row">
-            <Form<FilterFormValues>
-              form={filterForm}
-              className="applications-toolbar"
-              layout="inline"
-              initialValues={{ keyword: '', status: 'all' }}
-              onFinish={applyFilters}
-            >
-              <Form.Item name="keyword" label="关键词">
-                <Input allowClear placeholder="应用来源或名称" style={{ width: 240 }} />
-              </Form.Item>
-              <Form.Item name="status" label="配置状态">
-                <Select
-                  style={{ width: 140 }}
-                  options={[
-                    { value: 'all', label: '全部状态' },
-                    { value: 'enabled', label: '已启用' },
-                    { value: 'disabled', label: '已停用' },
-                  ]}
-                />
-              </Form.Item>
-              <Form.Item>
-                <Space size={8}>
-                  <Button type="primary" htmlType="submit" icon={<Search size={14} />}>
-                    查询
+        <DataPanel<BusinessApplication, AppliedFilters, never>
+          id="applications"
+          label="下游应用列表"
+          rowKey={(application) => application.id}
+          query={{ filters, page, pageSize }}
+          onQueryChange={applyPanelQuery}
+          initialFilters={EMPTY_FILTERS}
+          data={{
+            rows: applications,
+            total: listQuery.data?.total ?? 0,
+            loading: listQuery.isPending || listQuery.isFetching,
+            error: listError ? new Error(listError.description) : undefined,
+          }}
+          errorTitle={listError?.title}
+          filters={filterFields}
+          columns={columns}
+          onRefresh={() => void listQuery.refetch()}
+          rowActions={rowActions}
+          rowActionMode="expanded"
+          emptyText={emptyText}
+          toolbarExtra={
+            isAdmin ? (
+              <Button
+                type="primary"
+                icon={<Plus size={16} />}
+                onClick={() => setDrawer({ mode: 'create' })}
+              >
+                登记应用
+              </Button>
+            ) : (
+              <Tooltip title="只读身份不能登记应用">
+                <span>
+                  <Button type="primary" icon={<Plus size={16} />} disabled>
+                    登记应用
                   </Button>
-                  <Button onClick={resetFilters} icon={<RotateCcw size={14} />}>
-                    重置
-                  </Button>
-                </Space>
-              </Form.Item>
-            </Form>
-
-            <div className="applications-create">
-              {isAdmin ? (
-                <Button
-                  type="primary"
-                  icon={<Plus size={16} />}
-                  onClick={() => setDrawer({ mode: 'create' })}
-                >
-                  登记应用
-                </Button>
-              ) : (
-                <Tooltip title="只读身份不能登记应用">
-                  <span>
-                    <Button type="primary" icon={<Plus size={16} />} disabled>
-                      登记应用
-                    </Button>
-                  </span>
-                </Tooltip>
-              )}
-            </div>
-          </div>
-
-          {listQuery.isError && listError ? (
-            <Alert
-              type="error"
-              showIcon
-              title={listError.title}
-              description={listError.description}
-              action={
-                <Button size="small" onClick={() => void listQuery.refetch()}>
-                  重试
-                </Button>
-              }
-            />
-          ) : (
-            <Table<BusinessApplication>
-              rowKey="id"
-              size="middle"
-              columns={columns}
-              dataSource={applications}
-              loading={listQuery.isPending || listQuery.isFetching}
-              locale={{ emptyText }}
-              scroll={{ x: 1080 }}
-              pagination={{
-                current: page,
-                pageSize,
-                total: listQuery.data?.total ?? 0,
-                pageSizeOptions: PAGE_SIZE_OPTIONS,
-                showSizeChanger: true,
-                showTotal: (total) => `共 ${total} 条`,
-                onChange: (nextPage, nextPageSize) => {
-                  setPage(nextPage);
-                  setPageSize(nextPageSize);
-                },
-              }}
-            />
-          )}
-        </section>
+                </span>
+              </Tooltip>
+            )
+          }
+        />
       </Space>
 
       <ApplicationDrawer
